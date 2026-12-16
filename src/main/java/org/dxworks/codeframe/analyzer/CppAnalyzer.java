@@ -15,6 +15,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 
 import static org.dxworks.codeframe.analyzer.TreeSitterHelper.*;
 
@@ -27,20 +28,20 @@ public class CppAnalyzer extends TreeSitterAnalyzer {
     }
 
     @Override
-    public Analysis analyze(String filePath, String sourceCode) {
+    protected Analysis analyzeWithCancellation(String filePath, TreeSitterSource sourceCode, BooleanSupplier cancelled) {
         if (isHeaderFile(filePath)) {
-            return analyzeHeaderWithCFallback(filePath, sourceCode);
+            return analyzeHeaderWithCFallback(filePath, sourceCode, cancelled);
         }
-        return super.analyze(filePath, sourceCode);
+        return super.analyzeWithCancellation(filePath, sourceCode, cancelled);
     }
 
     private static boolean isHeaderFile(String filePath) {
         return filePath != null && filePath.toLowerCase(Locale.ROOT).endsWith(".h");
     }
 
-    private Analysis analyzeHeaderWithCFallback(String filePath, String sourceCode) {
-        TSNode cppRoot = parse(sourceCode);
-        TSNode cRoot = cFallback.parse(sourceCode);
+    private Analysis analyzeHeaderWithCFallback(String filePath, TreeSitterSource sourceCode, BooleanSupplier cancelled) {
+        TSNode cppRoot = parse(sourceCode, cancelled);
+        TSNode cRoot = cFallback.parse(sourceCode, cancelled);
         int cppErrors = countErrorNodes(cppRoot);
         int cErrors = countErrorNodes(cRoot);
         return cppErrors <= cErrors
@@ -49,7 +50,7 @@ public class CppAnalyzer extends TreeSitterAnalyzer {
     }
 
     @Override
-    protected FileAnalysis analyze(String filePath, String sourceCode, TSNode rootNode) {
+    protected FileAnalysis analyze(String filePath, TreeSitterSource sourceCode, TSNode rootNode) {
         FileAnalysis analysis = new FileAnalysis();
         analysis.filePath = filePath;
         analysis.language = "cpp";
@@ -67,7 +68,7 @@ public class CppAnalyzer extends TreeSitterAnalyzer {
         return analysis;
     }
 
-    private void extractNestedTypesFromFieldDeclaration(String source, TSNode fieldDeclaration, TypeInfo typeInfo, Set<Integer> seenNestedTypeNodes) {
+    private void extractNestedTypesFromFieldDeclaration(TreeSitterSource source, TSNode fieldDeclaration, TypeInfo typeInfo, Set<Integer> seenNestedTypeNodes) {
         CCppHelper.collectSeenTypes(fieldDeclaration, seenNestedTypeNodes, typeInfo.types,
             "class_specifier", null, n -> analyzeClass(source, n));
         CCppHelper.collectSeenTypes(fieldDeclaration, seenNestedTypeNodes, typeInfo.types,
@@ -78,7 +79,7 @@ public class CppAnalyzer extends TreeSitterAnalyzer {
             "enum_specifier", null, n -> CCppHelper.analyzeEnum(source, n, OPTIONS));
     }
 
-    private void extractNamespaceMethods(String source, TSNode namespaceNode, TypeInfo namespaceInfo, Map<String, String> fileScopeTypes) {
+    private void extractNamespaceMethods(TreeSitterSource source, TSNode namespaceNode, TypeInfo namespaceInfo, Map<String, String> fileScopeTypes) {
         for (TSNode functionNode : findAllDescendants(namespaceNode, "function_definition")) {
             if (CCppHelper.isInsideTypeContainer(functionNode, namespaceNode)) {
                 continue;
@@ -109,7 +110,7 @@ public class CppAnalyzer extends TreeSitterAnalyzer {
         }
     }
 
-    private MethodInfo addTemplateFunctionMethod(String source, TSNode templateNode, Map<String, String> fileScopeTypes) {
+    private MethodInfo addTemplateFunctionMethod(TreeSitterSource source, TSNode templateNode, Map<String, String> fileScopeTypes) {
         TSNode declaration = getChildByFieldName(templateNode, "declaration");
         if (declaration == null && templateNode.getNamedChildCount() > 0) {
             declaration = templateNode.getNamedChild(templateNode.getNamedChildCount() - 1);
@@ -159,7 +160,7 @@ public class CppAnalyzer extends TreeSitterAnalyzer {
         return false;
     }
 
-    private void extractNamespaceTypes(String source, TSNode namespaceNode, TypeInfo namespaceInfo, Set<Integer> seenTypeNodes) {
+    private void extractNamespaceTypes(TreeSitterSource source, TSNode namespaceNode, TypeInfo namespaceInfo, Set<Integer> seenTypeNodes) {
         java.util.function.Predicate<TSNode> notInNestedNs = n -> !isInsideNestedNamespace(n, namespaceNode);
         CCppHelper.collectSeenTypes(namespaceNode, seenTypeNodes, namespaceInfo.types,
             "type_definition", notInNestedNs, n -> CCppHelper.analyzeTypedef(source, n));
@@ -171,7 +172,7 @@ public class CppAnalyzer extends TreeSitterAnalyzer {
             "template_declaration", notInNestedNs, n -> analyzeTemplateType(source, n));
     }
 
-    private String extractNamespaceName(String source, TSNode namespaceNode) {
+    private String extractNamespaceName(TreeSitterSource source, TSNode namespaceNode) {
         TSNode nameNode = getChildByFieldName(namespaceNode, "name");
         if (nameNode != null && !nameNode.isNull()) {
             String name = getNodeText(source, nameNode);
@@ -189,7 +190,7 @@ public class CppAnalyzer extends TreeSitterAnalyzer {
         return "";
     }
 
-    private TypeInfo analyzeNamespace(String source, TSNode namespaceNode, Map<String, String> fileScopeTypes) {
+    private TypeInfo analyzeNamespace(TreeSitterSource source, TSNode namespaceNode, Map<String, String> fileScopeTypes) {
         TypeInfo namespaceInfo = new TypeInfo();
         namespaceInfo.kind = "namespace";
         namespaceInfo.name = extractNamespaceName(source, namespaceNode);
@@ -217,14 +218,14 @@ public class CppAnalyzer extends TreeSitterAnalyzer {
         }
     }
 
-    private void addNamespaceIfPresent(String source, TSNode namespaceNode, FileAnalysis analysis) {
+    private void addNamespaceIfPresent(TreeSitterSource source, TSNode namespaceNode, FileAnalysis analysis) {
         TypeInfo namespaceInfo = analyzeNamespace(source, namespaceNode, Map.of());
         if (namespaceInfo != null) {
             analysis.types.add(namespaceInfo);
         }
     }
 
-    private boolean collectNamespacesFromNode(String source,
+    private boolean collectNamespacesFromNode(TreeSitterSource source,
                                               TSNode child,
                                               FileAnalysis analysis,
                                               Set<Integer> seenNamespaceNodes) {
@@ -247,7 +248,7 @@ public class CppAnalyzer extends TreeSitterAnalyzer {
         return false;
     }
 
-    private void extractTopLevelTypes(String source, TSNode rootNode, FileAnalysis analysis) {
+    private void extractTopLevelTypes(TreeSitterSource source, TSNode rootNode, FileAnalysis analysis) {
         Set<Integer> seenTypeNodes = new HashSet<>();
         Set<Integer> seenTypedefNodes = new HashSet<>();
         Set<Integer> seenAliasNodes = new HashSet<>();
@@ -302,7 +303,7 @@ public class CppAnalyzer extends TreeSitterAnalyzer {
         return true;
     }
 
-    private TypeInfo analyzeTemplateType(String source, TSNode templateNode) {
+    private TypeInfo analyzeTemplateType(TreeSitterSource source, TSNode templateNode) {
         TSNode declaration = getChildByFieldName(templateNode, "declaration");
         if (declaration == null) {
             declaration = templateNode.getNamedChild(templateNode.getNamedChildCount() - 1);
@@ -334,7 +335,7 @@ public class CppAnalyzer extends TreeSitterAnalyzer {
         return typeInfo;
     }
 
-    private TypeInfo analyzeClass(String source, TSNode classNode) {
+    private TypeInfo analyzeClass(TreeSitterSource source, TSNode classNode) {
         TypeInfo typeInfo = new TypeInfo();
         typeInfo.kind = "class";
         typeInfo.name = CCppHelper.extractTypeName(source, classNode);
@@ -424,7 +425,7 @@ public class CppAnalyzer extends TreeSitterAnalyzer {
         }
     }
 
-    private void extractFieldMembers(String source, TSNode fieldDecl, TypeInfo typeInfo, String visibility) {
+    private void extractFieldMembers(TreeSitterSource source, TSNode fieldDecl, TypeInfo typeInfo, String visibility) {
         String fieldType = CCppHelper.extractDeclarationTypeText(source, fieldDecl, OPTIONS);
         List<TSNode> names = findAllDescendants(fieldDecl, "field_identifier");
         if (names.isEmpty()) {
@@ -460,7 +461,7 @@ public class CppAnalyzer extends TreeSitterAnalyzer {
         return false;
     }
 
-    private MethodInfo analyzeClassMethod(String source, TSNode node, String className) {
+    private MethodInfo analyzeClassMethod(TreeSitterSource source, TSNode node, String className) {
         if ("friend_declaration".equals(node.getType())) {
             return analyzeFriendDeclaration(source, node, className);
         }
@@ -497,7 +498,7 @@ public class CppAnalyzer extends TreeSitterAnalyzer {
         return null;
     }
 
-    private MethodInfo analyzeFunctionDefinition(String source, TSNode functionNode, String className, Map<String, String> fileScopeTypes) {
+    private MethodInfo analyzeFunctionDefinition(TreeSitterSource source, TSNode functionNode, String className, Map<String, String> fileScopeTypes) {
         MethodInfo method = new MethodInfo();
 
         TSNode declarator = getChildByFieldName(functionNode, "declarator");
@@ -524,7 +525,7 @@ public class CppAnalyzer extends TreeSitterAnalyzer {
         return method;
     }
 
-    private MethodInfo analyzeFunctionDeclaration(String source, TSNode declarationNode, String className) {
+    private MethodInfo analyzeFunctionDeclaration(TreeSitterSource source, TSNode declarationNode, String className) {
         TSNode declarator = CCppHelper.resolveFunctionDeclarator(declarationNode);
         if (declarator == null) {
             return null;
@@ -546,7 +547,7 @@ public class CppAnalyzer extends TreeSitterAnalyzer {
         return method;
     }
 
-    private void addDeletedDefaultedModifiers(MethodInfo method, String source, TSNode declarationNode) {
+    private void addDeletedDefaultedModifiers(MethodInfo method, TreeSitterSource source, TSNode declarationNode) {
         if (method == null || declarationNode == null || declarationNode.isNull()) {
             return;
         }
@@ -562,7 +563,7 @@ public class CppAnalyzer extends TreeSitterAnalyzer {
         }
     }
 
-    private void normalizeAssignmentOperatorReturnType(String source, TSNode declarationNode, MethodInfo method) {
+    private void normalizeAssignmentOperatorReturnType(TreeSitterSource source, TSNode declarationNode, MethodInfo method) {
         if (method == null || declarationNode == null || declarationNode.isNull()) {
             return;
         }
@@ -584,7 +585,7 @@ public class CppAnalyzer extends TreeSitterAnalyzer {
         }
     }
 
-    private MethodInfo analyzeFriendDeclaration(String source, TSNode friendNode, String className) {
+    private MethodInfo analyzeFriendDeclaration(TreeSitterSource source, TSNode friendNode, String className) {
         if (friendNode == null || friendNode.isNull()) {
             return null;
         }
@@ -646,7 +647,7 @@ public class CppAnalyzer extends TreeSitterAnalyzer {
         }
     }
 
-    private String extractCppMethodName(String source, TSNode declarator, String className) {
+    private String extractCppMethodName(TreeSitterSource source, TSNode declarator, String className) {
         if (declarator == null || declarator.isNull()) {
             return null;
         }
@@ -687,7 +688,7 @@ public class CppAnalyzer extends TreeSitterAnalyzer {
         return null;
     }
 
-    private String extractOperatorNameFromText(String source, TSNode declarator) {
+    private String extractOperatorNameFromText(TreeSitterSource source, TSNode declarator) {
         String declaratorText = getNodeText(source, declarator);
         if (declaratorText == null) {
             return null;
@@ -707,7 +708,7 @@ public class CppAnalyzer extends TreeSitterAnalyzer {
         return operatorName.isBlank() ? null : operatorName;
     }
 
-    private void extractTopLevelMethods(String source, TSNode rootNode, FileAnalysis analysis, Map<String, String> fileScopeTypes) {
+    private void extractTopLevelMethods(TreeSitterSource source, TSNode rootNode, FileAnalysis analysis, Map<String, String> fileScopeTypes) {
         for (int i = 0; i < rootNode.getNamedChildCount(); i++) {
             TSNode child = rootNode.getNamedChild(i);
             if (child == null || child.isNull()) {
@@ -746,7 +747,7 @@ public class CppAnalyzer extends TreeSitterAnalyzer {
         }
     }
 
-    private void extractContainerMethods(String source, TSNode container, FileAnalysis analysis, Map<String, String> fileScopeTypes) {
+    private void extractContainerMethods(TreeSitterSource source, TSNode container, FileAnalysis analysis, Map<String, String> fileScopeTypes) {
         for (TSNode functionNode : findAllDescendants(container, "function_definition")) {
             if (CCppHelper.isInsideTypeOrTemplateContainer(functionNode)) {
                 continue;
@@ -778,7 +779,7 @@ public class CppAnalyzer extends TreeSitterAnalyzer {
         }
     }
 
-    private Map<String, String> extractTopLevelFields(String source, TSNode rootNode, FileAnalysis analysis) {
+    private Map<String, String> extractTopLevelFields(TreeSitterSource source, TSNode rootNode, FileAnalysis analysis) {
         Map<String, String> fileScopeTypes = new HashMap<>();
         for (int i = 0; i < rootNode.getNamedChildCount(); i++) {
             TSNode child = rootNode.getNamedChild(i);
@@ -802,11 +803,11 @@ public class CppAnalyzer extends TreeSitterAnalyzer {
         return fileScopeTypes;
     }
 
-    private void addTopLevelFieldsFromDeclaration(String source, TSNode declarationNode, FileAnalysis analysis, Map<String, String> fileScopeTypes) {
+    private void addTopLevelFieldsFromDeclaration(TreeSitterSource source, TSNode declarationNode, FileAnalysis analysis, Map<String, String> fileScopeTypes) {
         CCppHelper.addFieldsFromDeclaration(source, declarationNode, analysis.fields, fileScopeTypes, OPTIONS);
     }
 
-    private TypeInfo analyzeUsingAlias(String source, TSNode aliasNode) {
+    private TypeInfo analyzeUsingAlias(TreeSitterSource source, TSNode aliasNode) {
         if (aliasNode == null || aliasNode.isNull()) {
             return null;
         }
@@ -830,7 +831,7 @@ public class CppAnalyzer extends TreeSitterAnalyzer {
         return aliasInfo;
     }
 
-    private void extractTopLevelCalls(String source, TSNode rootNode, FileAnalysis analysis, Map<String, String> fileScopeTypes) {
+    private void extractTopLevelCalls(TreeSitterSource source, TSNode rootNode, FileAnalysis analysis, Map<String, String> fileScopeTypes) {
         for (TSNode call : findAllDescendants(rootNode, "call_expression")) {
             if (CCppHelper.isInsideTypeOrFunctionContainer(call)) {
                 continue;
@@ -844,7 +845,7 @@ public class CppAnalyzer extends TreeSitterAnalyzer {
         analysis.methodCalls.sort(METHOD_CALL_COMPARATOR);
     }
 
-    private String extractFunctionReturnType(String source, TSNode declarationNode, TSNode functionDeclarator) {
+    private String extractFunctionReturnType(TreeSitterSource source, TSNode declarationNode, TSNode functionDeclarator) {
         String returnType = CCppHelper.extractFunctionReturnTypeText(source, declarationNode, functionDeclarator, OPTIONS);
         if (returnType == null || functionDeclarator == null || functionDeclarator.isNull()) {
             return returnType;

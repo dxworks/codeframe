@@ -49,7 +49,7 @@ public final class CCppHelper {
         }
     }
 
-    public static void addFieldsFromDeclaration(String source, TSNode declarationNode,
+    public static void addFieldsFromDeclaration(TreeSitterSource source, TSNode declarationNode,
             List<FieldInfo> fields, Map<String, String> fileScopeTypes, CCppAnalysisOptions options) {
         if (containsNonFieldFunctionDeclaration(declarationNode, options)) {
             return;
@@ -86,7 +86,7 @@ public final class CCppHelper {
         }
     }
 
-    public static void extractIncludes(String source, TSNode rootNode, FileAnalysis analysis) {
+    public static void extractIncludes(TreeSitterSource source, TSNode rootNode, FileAnalysis analysis) {
         for (TSNode includeNode : findAllDescendants(rootNode, "preproc_include")) {
             String text = getNodeText(source, includeNode);
             if (text != null && !text.isBlank()) {
@@ -102,7 +102,7 @@ public final class CCppHelper {
         return seen.add(node.getStartByte());
     }
 
-    public static String extractTypeName(String source, TSNode typeNode) {
+    public static String extractTypeName(TreeSitterSource source, TSNode typeNode) {
         TSNode nameNode = findFirstChild(typeNode, "type_identifier");
         if (nameNode != null) {
             return getNodeText(source, nameNode);
@@ -115,7 +115,7 @@ public final class CCppHelper {
         return null;
     }
 
-    public static TypeInfo analyzeTypedef(String source, TSNode typedefNode) {
+    public static TypeInfo analyzeTypedef(TreeSitterSource source, TSNode typedefNode) {
         TypeInfo typeInfo = new TypeInfo();
         typeInfo.kind = "typedef";
 
@@ -140,7 +140,7 @@ public final class CCppHelper {
         return typeInfo;
     }
 
-    private static String extractFunctionPointerTypedefTarget(String source, TSNode typedefNode) {
+    private static String extractFunctionPointerTypedefTarget(TreeSitterSource source, TSNode typedefNode) {
         String typedefText = getNodeText(source, typedefNode);
         if (typedefText == null) {
             return null;
@@ -176,7 +176,7 @@ public final class CCppHelper {
         return findFirstDescendant(typedefNode, "type_identifier");
     }
 
-    public static TypeInfo analyzeStructLike(String source, TSNode typeNode, String kind, CCppAnalysisOptions options) {
+    public static TypeInfo analyzeStructLike(TreeSitterSource source, TSNode typeNode, String kind, CCppAnalysisOptions options) {
         TypeInfo typeInfo = new TypeInfo();
         typeInfo.kind = kind;
         typeInfo.name = extractTypeName(source, typeNode);
@@ -191,7 +191,7 @@ public final class CCppHelper {
         return typeInfo;
     }
 
-    public static TypeInfo analyzeEnum(String source, TSNode enumNode, CCppAnalysisOptions options) {
+    public static TypeInfo analyzeEnum(TreeSitterSource source, TSNode enumNode, CCppAnalysisOptions options) {
         TypeInfo typeInfo = new TypeInfo();
         typeInfo.kind = hasAnonymousChild(enumNode, "class") ? "enum class" : "enum";
         typeInfo.name = extractTypeName(source, enumNode);
@@ -212,7 +212,7 @@ public final class CCppHelper {
         return typeInfo;
     }
 
-    public static void extractStructFields(String source, TSNode fieldList, TypeInfo typeInfo, CCppAnalysisOptions options) {
+    public static void extractStructFields(TreeSitterSource source, TSNode fieldList, TypeInfo typeInfo, CCppAnalysisOptions options) {
         for (TSNode fieldDecl : findAllChildren(fieldList, "field_declaration")) {
             String fieldType = extractDeclarationTypeText(source, fieldDecl, options);
             List<TSNode> declarators = findAllDescendants(fieldDecl, "field_identifier");
@@ -236,7 +236,7 @@ public final class CCppHelper {
         }
     }
 
-    public static String getStructFieldType(String source, TSNode fieldDecl, TSNode fieldIdentifier, String baseType) {
+    public static String getStructFieldType(TreeSitterSource source, TSNode fieldDecl, TSNode fieldIdentifier, String baseType) {
         if (baseType == null || fieldIdentifier == null || fieldIdentifier.isNull()) {
             return baseType;
         }
@@ -335,7 +335,7 @@ public final class CCppHelper {
         return null;
     }
 
-    public static void extractParameters(String source, TSNode declarator, MethodInfo method, CCppAnalysisOptions options) {
+    public static void extractParameters(TreeSitterSource source, TSNode declarator, MethodInfo method, CCppAnalysisOptions options) {
         if (declarator == null || declarator.isNull()) {
             return;
         }
@@ -356,7 +356,7 @@ public final class CCppHelper {
         }
     }
 
-    public static String extractParameterTypeText(String source, TSNode parameterNode, String parameterName, CCppAnalysisOptions options) {
+    public static String extractParameterTypeText(TreeSitterSource source, TSNode parameterNode, String parameterName, CCppAnalysisOptions options) {
         if (parameterNode == null || parameterNode.isNull()) {
             return null;
         }
@@ -387,7 +387,7 @@ public final class CCppHelper {
         return typeText;
     }
 
-    public static String extractFirstIdentifier(String source, TSNode node) {
+    public static String extractFirstIdentifier(TreeSitterSource source, TSNode node) {
         List<TSNode> ids = findAllDescendants(node, "identifier");
         if (ids.isEmpty()) {
             return null;
@@ -395,7 +395,7 @@ public final class CCppHelper {
         return getNodeText(source, ids.get(ids.size() - 1));
     }
 
-    public static void analyzeMethodBody(String source,
+    public static void analyzeMethodBody(TreeSitterSource source,
                                          TSNode body,
                                          MethodInfo method,
                                          Map<String, String> fileScopeTypes,
@@ -430,7 +430,7 @@ public final class CCppHelper {
         method.methodCalls.sort(METHOD_CALL_COMPARATOR);
     }
 
-    public static void extractMethodCall(String source,
+    public static void extractMethodCall(TreeSitterSource source,
                                          TSNode call,
                                          MethodInfo method,
                                          Map<String, String> localTypes,
@@ -492,7 +492,7 @@ public final class CCppHelper {
             || !findAllDescendants(receiverNode, "call_expression").isEmpty();
     }
 
-    private static String extractBaseObjectIdentifier(String source, TSNode fieldExpressionNode) {
+    private static String extractBaseObjectIdentifier(TreeSitterSource source, TSNode fieldExpressionNode) {
         TSNode current = fieldExpressionNode == null ? null : fieldExpressionNode.getNamedChild(0);
         while (current != null && !current.isNull()) {
             if ("identifier".equals(current.getType())) {
@@ -506,7 +506,7 @@ public final class CCppHelper {
         return null;
     }
 
-    public static List<String> extractDeclaredVariableNames(String source, TSNode declarationNode) {
+    public static List<String> extractDeclaredVariableNames(TreeSitterSource source, TSNode declarationNode) {
         List<String> names = new ArrayList<>();
 
         List<TSNode> initDeclarators = findAllDescendants(declarationNode, "init_declarator");
@@ -601,7 +601,7 @@ public final class CCppHelper {
         return false;
     }
 
-    public static String resolveFileScopeFieldType(String source, TSNode declarationNode, String fieldName, String baseType) {
+    public static String resolveFileScopeFieldType(TreeSitterSource source, TSNode declarationNode, String fieldName, String baseType) {
         if (declarationNode == null || declarationNode.isNull() || fieldName == null || fieldName.isBlank()) {
             return baseType;
         }
@@ -657,7 +657,7 @@ public final class CCppHelper {
         return normalizeFunctionPointerSpacing(withoutName);
     }
 
-    public static String extractFunctionReturnTypeText(String source,
+    public static String extractFunctionReturnTypeText(TreeSitterSource source,
                                                        TSNode declarationNode,
                                                        TSNode functionDeclarator,
                                                        CCppAnalysisOptions options) {
@@ -725,7 +725,7 @@ public final class CCppHelper {
         return -1;
     }
 
-    public static String extractDeclaratorName(String source, TSNode declarator) {
+    public static String extractDeclaratorName(TreeSitterSource source, TSNode declarator) {
         if (declarator == null || declarator.isNull()) {
             return null;
         }
@@ -771,7 +771,7 @@ public final class CCppHelper {
         return null;
     }
 
-    public static boolean hasVariadicParameter(String source, TSNode parameterList) {
+    public static boolean hasVariadicParameter(TreeSitterSource source, TSNode parameterList) {
         if (parameterList == null || parameterList.isNull()) {
             return false;
         }
@@ -786,7 +786,7 @@ public final class CCppHelper {
     }
 
     public static void addModifiersFromSpecifiers(List<String> target,
-                                                   String source,
+                                                   TreeSitterSource source,
                                                    TSNode node,
                                                    List<String> specifierNodeTypes,
                                                    CCppAnalysisOptions options,
@@ -853,7 +853,7 @@ public final class CCppHelper {
         return result;
     }
 
-    public static String extractDeclarationTypeText(String source, TSNode node, CCppAnalysisOptions options) {
+    public static String extractDeclarationTypeText(TreeSitterSource source, TSNode node, CCppAnalysisOptions options) {
         if (node == null || node.isNull()) {
             return null;
         }

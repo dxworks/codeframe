@@ -18,7 +18,7 @@ import org.dxworks.codeframe.model.sql.*;
 
 public class SQLAnalyzer implements LanguageAnalyzer {
 
-    private final CodeframeConfig config;
+    private final boolean hideSqlTableColumns;
     private final RoutineBodyAnalyzer noopAnalyzer = new NoopRoutineBodyAnalyzer();
     private final RoutineBodyAnalyzer tsqlAnalyzer = AntlrRoutineBodyAnalyzer.forTSql();
     private final RoutineBodyAnalyzer sqlRoutineAnalyzer = new SqlRoutineBodyAnalyzer();
@@ -28,13 +28,17 @@ public class SQLAnalyzer implements LanguageAnalyzer {
     private final TriggerRegexExtractor triggerExtractor = new TriggerRegexExtractor(sqlRoutineAnalyzer);
 
     public SQLAnalyzer(CodeframeConfig config) {
-        this.config = config;
+        this(config.isHideSqlTableColumns());
+    }
+
+    public SQLAnalyzer(boolean hideSqlTableColumns) {
+        this.hideSqlTableColumns = hideSqlTableColumns;
     }
 
     @Override
     public Analysis analyze(String filePath, String sourceCode) {
         SQLFileAnalysis out = (SQLFileAnalysis) analyzeInternal(filePath, sourceCode);
-        if (config.isHideSqlTableColumns()) {
+        if (hideSqlTableColumns) {
             hideTableColumns(out);
         }
         return out;

@@ -18,7 +18,7 @@ public class RustAnalyzer extends TreeSitterAnalyzer {
 
     
     @Override
-    protected FileAnalysis analyze(String filePath, String sourceCode, TSNode rootNode) {
+    protected FileAnalysis analyze(String filePath, TreeSitterSource sourceCode, TSNode rootNode) {
         FileAnalysis analysis = new FileAnalysis();
         analysis.filePath = filePath;
         analysis.language = "rust";
@@ -79,7 +79,7 @@ public class RustAnalyzer extends TreeSitterAnalyzer {
         return analysis;
     }
     
-    private void extractUseDeclarations(String source, TSNode rootNode, FileAnalysis analysis) {
+    private void extractUseDeclarations(TreeSitterSource source, TSNode rootNode, FileAnalysis analysis) {
         List<TSNode> useDecls = findAllDescendants(rootNode, "use_declaration");
         for (TSNode useDecl : useDecls) {
             if (useDecl == null || useDecl.isNull()) continue;
@@ -90,7 +90,7 @@ public class RustAnalyzer extends TreeSitterAnalyzer {
         }
     }
     
-    private void extractTopLevelConstants(String source, TSNode rootNode, FileAnalysis analysis) {
+    private void extractTopLevelConstants(TreeSitterSource source, TSNode rootNode, FileAnalysis analysis) {
         List<TSNode> constItems = findAllChildren(rootNode, "const_item");
         for (TSNode constNode : constItems) {
             FieldInfo field = extractConstant(source, constNode);
@@ -100,7 +100,7 @@ public class RustAnalyzer extends TreeSitterAnalyzer {
         }
     }
     
-    private void extractTopLevelStatics(String source, TSNode rootNode, FileAnalysis analysis) {
+    private void extractTopLevelStatics(TreeSitterSource source, TSNode rootNode, FileAnalysis analysis) {
         List<TSNode> staticItems = findAllChildren(rootNode, "static_item");
         for (TSNode staticNode : staticItems) {
             FieldInfo field = extractStatic(source, staticNode);
@@ -110,7 +110,7 @@ public class RustAnalyzer extends TreeSitterAnalyzer {
         }
     }
     
-    private FieldInfo extractConstant(String source, TSNode constNode) {
+    private FieldInfo extractConstant(TreeSitterSource source, TSNode constNode) {
         if (constNode == null || constNode.isNull()) return null;
         
         FieldInfo field = new FieldInfo();
@@ -124,7 +124,7 @@ public class RustAnalyzer extends TreeSitterAnalyzer {
         return field.name != null ? field : null;
     }
     
-    private FieldInfo extractStatic(String source, TSNode staticNode) {
+    private FieldInfo extractStatic(TreeSitterSource source, TSNode staticNode) {
         if (staticNode == null || staticNode.isNull()) return null;
         
         FieldInfo field = new FieldInfo();
@@ -143,7 +143,7 @@ public class RustAnalyzer extends TreeSitterAnalyzer {
         return field.name != null ? field : null;
     }
     
-    private TypeInfo analyzeStruct(String source, TSNode structNode) {
+    private TypeInfo analyzeStruct(TreeSitterSource source, TSNode structNode) {
         TypeInfo typeInfo = new TypeInfo();
         typeInfo.kind = "struct";
         
@@ -160,7 +160,7 @@ public class RustAnalyzer extends TreeSitterAnalyzer {
         return typeInfo;
     }
     
-    private void extractStructFields(String source, TSNode body, TypeInfo typeInfo) {
+    private void extractStructFields(TreeSitterSource source, TSNode body, TypeInfo typeInfo) {
         List<TSNode> fields = findAllChildren(body, "field_declaration");
         for (TSNode fieldNode : fields) {
             FieldInfo field = new FieldInfo();
@@ -180,7 +180,7 @@ public class RustAnalyzer extends TreeSitterAnalyzer {
         }
     }
     
-    private TypeInfo analyzeEnum(String source, TSNode enumNode) {
+    private TypeInfo analyzeEnum(TreeSitterSource source, TSNode enumNode) {
         TypeInfo typeInfo = new TypeInfo();
         typeInfo.kind = "enum";
         
@@ -192,7 +192,7 @@ public class RustAnalyzer extends TreeSitterAnalyzer {
         return typeInfo;
     }
     
-    private TypeInfo analyzeTrait(String source, TSNode traitNode) {
+    private TypeInfo analyzeTrait(TreeSitterSource source, TSNode traitNode) {
         TypeInfo typeInfo = new TypeInfo();
         typeInfo.kind = "trait";
         
@@ -223,7 +223,7 @@ public class RustAnalyzer extends TreeSitterAnalyzer {
         return typeInfo;
     }
     
-    private TypeInfo analyzeModule(String source, TSNode modNode) {
+    private TypeInfo analyzeModule(TreeSitterSource source, TSNode modNode) {
         TypeInfo typeInfo = new TypeInfo();
         typeInfo.kind = "mod";
         
@@ -302,7 +302,7 @@ public class RustAnalyzer extends TreeSitterAnalyzer {
         return typeInfo;
     }
     
-    private TypeInfo analyzeImpl(String source, TSNode implNode) {
+    private TypeInfo analyzeImpl(TreeSitterSource source, TSNode implNode) {
         TSNode typeNode = getChildByFieldName(implNode, "type");
         if (typeNode == null) return null;
         
@@ -319,7 +319,7 @@ public class RustAnalyzer extends TreeSitterAnalyzer {
         return implType;
     }
     
-    private void addImplMethods(String source, TSNode implNode, TypeInfo existingType, String implTypeName) {
+    private void addImplMethods(TreeSitterSource source, TSNode implNode, TypeInfo existingType, String implTypeName) {
         TSNode traitTypeNode = getChildByFieldName(implNode, "trait");
         if (traitTypeNode != null) {
             String traitName = extractTraitName(source, traitTypeNode);
@@ -348,7 +348,7 @@ public class RustAnalyzer extends TreeSitterAnalyzer {
         }
     }
     
-    private MethodInfo analyzeFunction(String source, TSNode funcNode, String typeName) {
+    private MethodInfo analyzeFunction(TreeSitterSource source, TSNode funcNode, String typeName) {
         MethodInfo methodInfo = new MethodInfo();
         
         methodInfo.name = extractName(source, funcNode, "identifier");
@@ -371,7 +371,7 @@ public class RustAnalyzer extends TreeSitterAnalyzer {
         return methodInfo;
     }
     
-    private MethodInfo analyzeFunctionSignature(String source, TSNode sigNode, String typeName) {
+    private MethodInfo analyzeFunctionSignature(TreeSitterSource source, TSNode sigNode, String typeName) {
         MethodInfo methodInfo = new MethodInfo();
         
         methodInfo.name = extractName(source, sigNode, "identifier");
@@ -390,7 +390,7 @@ public class RustAnalyzer extends TreeSitterAnalyzer {
         return methodInfo;
     }
     
-    private void extractParameters(String source, TSNode params, MethodInfo methodInfo) {
+    private void extractParameters(TreeSitterSource source, TSNode params, MethodInfo methodInfo) {
         List<TSNode> paramNodes = findAllChildren(params, "parameter");
         for (TSNode paramNode : paramNodes) {
             TSNode patternNode = findFirstChild(paramNode, "identifier");
@@ -418,7 +418,7 @@ public class RustAnalyzer extends TreeSitterAnalyzer {
         }
     }
     
-    private void analyzeMethodBody(String source, TSNode body, MethodInfo methodInfo, String typeName) {
+    private void analyzeMethodBody(TreeSitterSource source, TSNode body, MethodInfo methodInfo, String typeName) {
         Map<String, String> localTypes = new HashMap<>();
         
         extractLocalVariables(source, body, methodInfo, localTypes);
@@ -427,7 +427,7 @@ public class RustAnalyzer extends TreeSitterAnalyzer {
         methodInfo.methodCalls.sort(METHOD_CALL_COMPARATOR);
     }
     
-    private void extractLocalVariables(String source, TSNode body, MethodInfo methodInfo, Map<String, String> localTypes) {
+    private void extractLocalVariables(TreeSitterSource source, TSNode body, MethodInfo methodInfo, Map<String, String> localTypes) {
         List<TSNode> letDecls = findAllDescendants(body, "let_declaration");
         for (TSNode letDecl : letDecls) {
             TSNode pattern = findFirstChild(letDecl, "identifier");
@@ -445,7 +445,7 @@ public class RustAnalyzer extends TreeSitterAnalyzer {
         }
     }
     
-    private void extractMethodCalls(String source, TSNode body, MethodInfo methodInfo, Map<String, String> localTypes) {
+    private void extractMethodCalls(TreeSitterSource source, TSNode body, MethodInfo methodInfo, Map<String, String> localTypes) {
         List<TSNode> callExprs = findAllDescendants(body, "call_expression");
         for (TSNode callExpr : callExprs) {
             String methodName = null;
@@ -504,7 +504,7 @@ public class RustAnalyzer extends TreeSitterAnalyzer {
                         if (lastBeforeMethod != null) {
                             int startByte = function.getStartByte();
                             int endByte = lastBeforeMethod.getEndByte();
-                            objectType = source.substring(startByte, endByte);
+                            objectType = source.text().substring(startByte, endByte);
                         }
                     }
                 }
@@ -538,7 +538,7 @@ public class RustAnalyzer extends TreeSitterAnalyzer {
         }
     }
     
-    private void extractVisibility(String source, TSNode node, Object target) {
+    private void extractVisibility(TreeSitterSource source, TSNode node, Object target) {
         TSNode visNode = findFirstChild(node, "visibility_modifier");
         if (visNode != null) {
             String visText = getNodeText(source, visNode);
@@ -556,7 +556,7 @@ public class RustAnalyzer extends TreeSitterAnalyzer {
         }
     }
     
-    private void extractAttributes(String source, TSNode node, Object target) {
+    private void extractAttributes(TreeSitterSource source, TSNode node, Object target) {
         List<String> annotations = null;
         if (target instanceof TypeInfo) {
             annotations = ((TypeInfo) target).annotations;
@@ -599,7 +599,7 @@ public class RustAnalyzer extends TreeSitterAnalyzer {
         }
     }
     
-    private String extractReturnType(String source, TSNode funcNode) {
+    private String extractReturnType(TreeSitterSource source, TSNode funcNode) {
         for (int i = 0; i < funcNode.getNamedChildCount(); i++) {
             TSNode child = funcNode.getNamedChild(i);
             if (child != null && !child.isNull() && isRustTypeNode(child.getType())) {
@@ -612,7 +612,7 @@ public class RustAnalyzer extends TreeSitterAnalyzer {
         return null;
     }
     
-    private String extractTypeAnnotation(String source, TSNode node) {
+    private String extractTypeAnnotation(TreeSitterSource source, TSNode node) {
         if (node == null || node.isNull()) return null;
         
         for (int i = 0; i < node.getNamedChildCount(); i++) {
@@ -635,7 +635,7 @@ public class RustAnalyzer extends TreeSitterAnalyzer {
             || "pointer_type".equals(nodeType);
     }
     
-    private String extractTypeNameWithGenerics(String source, TSNode node) {
+    private String extractTypeNameWithGenerics(TreeSitterSource source, TSNode node) {
         TSNode nameNode = findFirstChild(node, "type_identifier");
         if (nameNode != null) {
             String baseName = getNodeText(source, nameNode);
@@ -648,7 +648,7 @@ public class RustAnalyzer extends TreeSitterAnalyzer {
         return null;
     }
     
-    private String extractTraitName(String source, TSNode traitTypeNode) {
+    private String extractTraitName(TreeSitterSource source, TSNode traitTypeNode) {
         if ("type_identifier".equals(traitTypeNode.getType())) {
             return getNodeText(source, traitTypeNode);
         }
@@ -656,7 +656,7 @@ public class RustAnalyzer extends TreeSitterAnalyzer {
         return traitIdent != null ? getNodeText(source, traitIdent) : null;
     }
     
-    private int countMacroArguments(String source, TSNode tokenTree) {
+    private int countMacroArguments(TreeSitterSource source, TSNode tokenTree) {
         if (tokenTree == null || tokenTree.isNull()) return 0;
         
         String content = getNodeText(source, tokenTree);

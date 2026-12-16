@@ -40,7 +40,7 @@ public class PythonAnalyzer extends TreeSitterAnalyzer {
     }
     
     @Override
-    protected FileAnalysis analyze(String filePath, String sourceCode, TSNode rootNode) {
+    protected FileAnalysis analyze(String filePath, TreeSitterSource sourceCode, TSNode rootNode) {
         FileAnalysis analysis = new FileAnalysis();
         analysis.filePath = filePath;
         analysis.language = "python";
@@ -101,7 +101,7 @@ public class PythonAnalyzer extends TreeSitterAnalyzer {
         return analysis;
     }
     
-    private void extractImports(String source, TSNode rootNode, FileAnalysis analysis) {
+    private void extractImports(TreeSitterSource source, TSNode rootNode, FileAnalysis analysis) {
         // Extract all import types: import, from...import, and from __future__ import
         List<TSNode> allImports = findAllDescendantsOfTypes(rootNode, 
             "import_statement", "import_from_statement", "future_import_statement");
@@ -120,7 +120,7 @@ public class PythonAnalyzer extends TreeSitterAnalyzer {
      * statements when the active tree-sitter-python grammar exposes
      * `type_alias_statement` nodes.
      */
-    private void extractTypeAliases(String source, TSNode rootNode, FileAnalysis analysis) {
+    private void extractTypeAliases(TreeSitterSource source, TSNode rootNode, FileAnalysis analysis) {
         // PEP 695 style (parser-grammar dependent): type Name = SomeType
         for (TSNode typeAliasStmt : findAllDescendants(rootNode, "type_alias_statement")) {
             TypeInfo typeAlias = analyzeTypeAliasStatement(source, typeAliasStmt);
@@ -148,7 +148,7 @@ public class PythonAnalyzer extends TreeSitterAnalyzer {
     /**
      * Extract file-level constants and variables (excluding type aliases).
      */
-    private void extractFileLevelFields(String source, TSNode rootNode, FileAnalysis analysis) {
+    private void extractFileLevelFields(TreeSitterSource source, TSNode rootNode, FileAnalysis analysis) {
         for (int i = 0; i < rootNode.getNamedChildCount(); i++) {
             TSNode child = rootNode.getNamedChild(i);
             if (child == null || child.isNull()) continue;
@@ -175,7 +175,7 @@ public class PythonAnalyzer extends TreeSitterAnalyzer {
      * Extract file-level method calls (all function calls at module level, outside any named function or class).
      * This includes calls inside callbacks passed to top-level calls.
      */
-    private void extractFileLevelMethodCalls(String source, TSNode rootNode, FileAnalysis analysis) {
+    private void extractFileLevelMethodCalls(TreeSitterSource source, TSNode rootNode, FileAnalysis analysis) {
         for (int i = 0; i < rootNode.getNamedChildCount(); i++) {
             TSNode child = rootNode.getNamedChild(i);
             if (child == null || child.isNull()) continue;
@@ -194,7 +194,7 @@ public class PythonAnalyzer extends TreeSitterAnalyzer {
      * Analyze a PEP 695 type alias statement: type Name = SomeType.
      * Called only when such nodes are produced by the parser grammar.
      */
-    private TypeInfo analyzeTypeAliasStatement(String source, TSNode typeAliasStmt) {
+    private TypeInfo analyzeTypeAliasStatement(TreeSitterSource source, TSNode typeAliasStmt) {
         TypeInfo typeInfo = new TypeInfo();
         typeInfo.kind = "type_alias";
         typeInfo.visibility = "public";
@@ -224,7 +224,7 @@ public class PythonAnalyzer extends TreeSitterAnalyzer {
      * Analyze old-style type alias: Name: TypeAlias = SomeType
      * Returns null if this is not a type alias assignment.
      */
-    private TypeInfo analyzeOldStyleTypeAlias(String source, TSNode assignment) {
+    private TypeInfo analyzeOldStyleTypeAlias(TreeSitterSource source, TSNode assignment) {
         // Structure: assignment has left (identifier with type annotation) and right (the aliased type)
         // The annotation should contain "TypeAlias"
         
@@ -264,7 +264,7 @@ public class PythonAnalyzer extends TreeSitterAnalyzer {
     }
     
     /** Extract a single call expression into a method call list. */
-    private void extractCallIntoList(String source, TSNode callNode, List<MethodCall> calls) {
+    private void extractCallIntoList(TreeSitterSource source, TSNode callNode, List<MethodCall> calls) {
         TSNode functionNode = callNode.getNamedChild(0);
         if (functionNode == null || functionNode.isNull()) return;
         
@@ -346,11 +346,11 @@ public class PythonAnalyzer extends TreeSitterAnalyzer {
         return false;
     }
     
-    private void analyzeClassRecursively(String source, TSNode classDecl, FileAnalysis analysis) {
+    private void analyzeClassRecursively(TreeSitterSource source, TSNode classDecl, FileAnalysis analysis) {
         analyzeClassRecursivelyInto(source, classDecl, analysis.types);
     }
     
-    private void analyzeClassRecursivelyInto(String source, TSNode classDecl, List<TypeInfo> targetList) {
+    private void analyzeClassRecursivelyInto(TreeSitterSource source, TSNode classDecl, List<TypeInfo> targetList) {
         // Check if this class is wrapped in a decorated_definition
         TSNode classNodeToAnalyze = classDecl;
         TSNode parent = classDecl.getParent();
@@ -422,7 +422,7 @@ public class PythonAnalyzer extends TreeSitterAnalyzer {
         }
     }
     
-    private TypeInfo analyzeClass(String source, TSNode classDefNode, TSNode decoratedNode) {
+    private TypeInfo analyzeClass(TreeSitterSource source, TSNode classDefNode, TSNode decoratedNode) {
         TypeInfo typeInfo = new TypeInfo();
         typeInfo.kind = "class";
         
@@ -465,7 +465,7 @@ public class PythonAnalyzer extends TreeSitterAnalyzer {
         return typeInfo;
     }
     
-    private List<FieldInfo> collectClassAttributesFromBody(String source, TSNode classBody) {
+    private List<FieldInfo> collectClassAttributesFromBody(TreeSitterSource source, TSNode classBody) {
         List<FieldInfo> fields = new ArrayList<>();
         if (classBody == null) return fields;
         
@@ -511,7 +511,7 @@ public class PythonAnalyzer extends TreeSitterAnalyzer {
      * Extracts field information from an assignment node.
      * Handles both simple assignments (x = 1) and typed assignments (x: int = 1).
      */
-    private FieldInfo extractFieldFromAssignment(String source, TSNode assignment) {
+    private FieldInfo extractFieldFromAssignment(TreeSitterSource source, TSNode assignment) {
         if (assignment == null || assignment.isNull()) {
             return null;
         }
@@ -548,7 +548,7 @@ public class PythonAnalyzer extends TreeSitterAnalyzer {
     /**
      * Extracts field information from a standalone type annotation (e.g., "name: str" without assignment).
      */
-    private FieldInfo extractFieldFromTypeAnnotation(String source, TSNode typeNode) {
+    private FieldInfo extractFieldFromTypeAnnotation(TreeSitterSource source, TSNode typeNode) {
         if (typeNode == null || typeNode.isNull()) {
             return null;
         }
@@ -578,7 +578,7 @@ public class PythonAnalyzer extends TreeSitterAnalyzer {
         return fieldInfo;
     }
     
-    private String inferType(String source, TSNode node) {
+    private String inferType(TreeSitterSource source, TSNode node) {
         if (node == null || node.isNull()) {
             return null;
         }
@@ -613,7 +613,7 @@ public class PythonAnalyzer extends TreeSitterAnalyzer {
         return null;
     }
     
-    private MethodInfo analyzeMethod(String source, TSNode funcDef, TSNode decoratedNode, String className) {
+    private MethodInfo analyzeMethod(TreeSitterSource source, TSNode funcDef, TSNode decoratedNode, String className) {
         MethodInfo methodInfo = new MethodInfo();
         
         if (funcDef == null || funcDef.isNull()) {
@@ -632,7 +632,7 @@ public class PythonAnalyzer extends TreeSitterAnalyzer {
         int funcStart = funcDef.getStartByte();
         // Look back up to 10 characters for "async " keyword
         int lookbackStart = Math.max(0, funcStart - 10);
-        String precedingText = source.substring(lookbackStart, Math.min(funcStart + 6, source.length()));
+        String precedingText = source.text().substring(lookbackStart, Math.min(funcStart + 6, source.text().length()));
         if (precedingText.contains("async ")) {
             methodInfo.modifiers.add("async");
         }
@@ -669,7 +669,7 @@ public class PythonAnalyzer extends TreeSitterAnalyzer {
         return methodInfo;
     }
     
-    private void extractParameters(String source, TSNode paramsNode, MethodInfo methodInfo) {
+    private void extractParameters(TreeSitterSource source, TSNode paramsNode, MethodInfo methodInfo) {
         if (paramsNode == null || paramsNode.isNull()) {
             return;
         }
@@ -753,7 +753,7 @@ public class PythonAnalyzer extends TreeSitterAnalyzer {
         return name != null && name.matches("[a-zA-Z_][a-zA-Z0-9_]*");
     }
     
-    private void analyzeMethodBody(String source, TSNode bodyNode, MethodInfo methodInfo, String className) {
+    private void analyzeMethodBody(TreeSitterSource source, TSNode bodyNode, MethodInfo methodInfo, String className) {
         if (bodyNode == null || bodyNode.isNull()) {
             return;
         }
@@ -847,7 +847,7 @@ public class PythonAnalyzer extends TreeSitterAnalyzer {
         methodInfo.methodCalls.sort(TreeSitterHelper.METHOD_CALL_COMPARATOR);
     }
     
-    private void extractDecorators(String source, TSNode decoratedNode, List<String> annotations) {
+    private void extractDecorators(TreeSitterSource source, TSNode decoratedNode, List<String> annotations) {
         if (decoratedNode == null || decoratedNode.isNull()) {
             return;
         }

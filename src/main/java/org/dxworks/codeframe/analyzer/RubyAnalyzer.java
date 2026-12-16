@@ -20,7 +20,7 @@ public class RubyAnalyzer extends TreeSitterAnalyzer {
 
     
     @Override
-    protected FileAnalysis analyze(String filePath, String sourceCode, TSNode rootNode) {
+    protected FileAnalysis analyze(String filePath, TreeSitterSource sourceCode, TSNode rootNode) {
         FileAnalysis analysis = new FileAnalysis();
         analysis.filePath = filePath;
         analysis.language = "ruby";
@@ -66,11 +66,12 @@ public class RubyAnalyzer extends TreeSitterAnalyzer {
                 }
             }
             
+            List<TSNode> topLevelNodes = namedChildren(rootNode);
             // Extract file-level constants
-            extractFileLevelFields(sourceCode, rootNode, analysis);
+            extractFileLevelFields(sourceCode, topLevelNodes, analysis);
             
             // Extract file-level method calls
-            extractFileLevelMethodCalls(sourceCode, rootNode, analysis);
+            extractFileLevelMethodCalls(sourceCode, topLevelNodes, analysis);
         } catch (Exception e) {
             System.err.println("Error during Ruby analysis: " + e.getMessage());
             e.printStackTrace();
@@ -82,13 +83,9 @@ public class RubyAnalyzer extends TreeSitterAnalyzer {
     /**
      * Extract file-level constants (CONSTANT = value at top level, outside classes/modules).
      */
-    private void extractFileLevelFields(String source, TSNode rootNode, FileAnalysis analysis) {
+    private void extractFileLevelFields(TreeSitterSource source, List<TSNode> topLevelNodes, FileAnalysis analysis) {
         // Find assignment nodes at top level
-        int childCount = rootNode.getNamedChildCount();
-        for (int i = 0; i < childCount; i++) {
-            TSNode child = rootNode.getNamedChild(i);
-            if (child == null || child.isNull()) continue;
-            
+        for (TSNode child : topLevelNodes) {
             // Look for assignment (CONSTANT = value)
             if ("assignment".equals(child.getType())) {
                 TSNode leftNode = child.getNamedChild(0);
@@ -114,16 +111,13 @@ public class RubyAnalyzer extends TreeSitterAnalyzer {
     /**
      * Extract file-level method calls (outside any class, module, or method).
      */
-    private void extractFileLevelMethodCalls(String source, TSNode rootNode, FileAnalysis analysis) {
-        int childCount = rootNode.getNamedChildCount();
-        for (int i = 0; i < childCount; i++) {
-            TSNode child = rootNode.getNamedChild(i);
-            if (child == null || child.isNull()) continue;
-            
+    private void extractFileLevelMethodCalls(TreeSitterSource source, List<TSNode> topLevelNodes, FileAnalysis analysis) {
+        for (TSNode child : topLevelNodes) {
             String nodeType = child.getType();
             
             // Skip class, module, method definitions - we only want top-level calls
-            if ("class".equals(nodeType) || "module".equals(nodeType) || "method".equals(nodeType)) {
+            if ("class".equals(nodeType) || "module".equals(nodeType) || "method".equals(nodeType)
+                    || "comment".equals(nodeType)) {
                 continue;
             }
             
@@ -137,7 +131,7 @@ public class RubyAnalyzer extends TreeSitterAnalyzer {
      * Extract all method calls from a node into a list.
      * @param skipRequires if true, skip require/require_relative calls (they're captured in imports)
      */
-    private void extractCallsFromNode(String source, TSNode node, List<MethodCall> calls, boolean skipRequires) {
+    private void extractCallsFromNode(TreeSitterSource source, TSNode node, List<MethodCall> calls, boolean skipRequires) {
         List<TSNode> callExprs = new ArrayList<>();
         callExprs.addAll(findAllDescendants(node, "call"));
         callExprs.addAll(findAllDescendants(node, "method_call"));
@@ -169,7 +163,7 @@ public class RubyAnalyzer extends TreeSitterAnalyzer {
         }
     }
     
-    private String inferTypeFromValue(String source, TSNode valueNode) {
+    private String inferTypeFromValue(TreeSitterSource source, TSNode valueNode) {
         if (valueNode == null) return null;
         String type = valueNode.getType();
         switch (type) {
@@ -184,7 +178,7 @@ public class RubyAnalyzer extends TreeSitterAnalyzer {
         }
     }
     
-    private void extractRequires(String source, TSNode rootNode, FileAnalysis analysis) {
+    private void extractRequires(TreeSitterSource source, TSNode rootNode, FileAnalysis analysis) {
         // Extract bare require/require_relative statements (exclude receiver calls like Bundler.require)
         List<TSNode> calls = findAllDescendants(rootNode, "call");
         for (TSNode call : calls) {
@@ -200,7 +194,7 @@ public class RubyAnalyzer extends TreeSitterAnalyzer {
         }
     }
 
-    private boolean isBareRequireCall(String source, TSNode callNode, String methodName) {
+    private boolean isBareRequireCall(TreeSitterSource source, TSNode callNode, String methodName) {
         if (callNode == null || callNode.isNull() || methodName == null) return false;
         String callText = getNodeText(source, callNode).trim();
         boolean bareRequire = "require".equals(methodName)
@@ -211,7 +205,7 @@ public class RubyAnalyzer extends TreeSitterAnalyzer {
     }
     
     // Helpers for call analysis (structural refactor, no behavior change)
-    private String extractMethodName(String source, TSNode callExpr) {
+    private String extractMethodName(TreeSitterSource source, TSNode callExpr) {
         if (callExpr == null || callExpr.isNull()) return null;
         for (int i = 0; i < callExpr.getNamedChildCount(); i++) {
             try {
@@ -275,7 +269,7 @@ public class RubyAnalyzer extends TreeSitterAnalyzer {
         methodInfo.methodCalls.add(call);
     }
 
-    private String[] determineObjectNameAndType(String source, TSNode receiverNode, String className, Map<String, String> localTypes) {
+    private String[] determineObjectNameAndType(TreeSitterSource source, TSNode receiverNode, String className, Map<String, String> localTypes) {
         String objName = null;
         String objType = null;
         if (receiverNode == null || receiverNode.isNull()) return new String[] { null, null };
@@ -312,7 +306,7 @@ public class RubyAnalyzer extends TreeSitterAnalyzer {
         return new String[] { objName, objType };
     }
 
-    private boolean isBareCall(String source, String methodName, TSNode receiverNode, TSNode callExpr) {
+    private boolean isBareCall(TreeSitterSource source, String methodName, TSNode receiverNode, TSNode callExpr) {
         if (callExpr == null || callExpr.isNull()) return true;
         if (receiverNode == null || receiverNode.isNull()) return true;
         if (methodName == null) return false;
@@ -320,7 +314,7 @@ public class RubyAnalyzer extends TreeSitterAnalyzer {
         return methodName.equals(recvText) && callExpr.getNamedChildCount() > 0;
     }
 
-    private void extractRailsDslAnnotations(String source, TSNode bodyStatement, TypeInfo typeInfo) {
+    private void extractRailsDslAnnotations(TreeSitterSource source, TSNode bodyStatement, TypeInfo typeInfo) {
         if (bodyStatement == null || bodyStatement.isNull()) return;
 
         // Find all relevant invocation nodes anywhere inside this body (including under statement_list)
@@ -422,7 +416,7 @@ public class RubyAnalyzer extends TreeSitterAnalyzer {
         }
     }
 
-    private String extractFirstSymbolOrIdentifierArg(String source, TSNode argList) {
+    private String extractFirstSymbolOrIdentifierArg(TreeSitterSource source, TSNode argList) {
         if (argList == null || argList.isNull()) return null;
         for (int i = 0; i < argList.getNamedChildCount(); i++) {
             TSNode c = argList.getNamedChild(i);
@@ -457,11 +451,11 @@ public class RubyAnalyzer extends TreeSitterAnalyzer {
         return false;
     }
     
-    private void analyzeClassRecursively(String source, TSNode classDecl, FileAnalysis analysis) {
+    private void analyzeClassRecursively(TreeSitterSource source, TSNode classDecl, FileAnalysis analysis) {
         analyzeClassRecursivelyInto(source, classDecl, analysis.types);
     }
     
-    private void analyzeClassRecursivelyInto(String source, TSNode classDecl, List<TypeInfo> targetList) {
+    private void analyzeClassRecursivelyInto(TreeSitterSource source, TSNode classDecl, List<TypeInfo> targetList) {
         TypeInfo typeInfo = analyzeClass(source, classDecl);
         if (typeInfo.name == null || typeInfo.name.isEmpty()) {
             return;
@@ -522,7 +516,7 @@ public class RubyAnalyzer extends TreeSitterAnalyzer {
         }
     }
     
-    private TypeInfo analyzeClass(String source, TSNode classNode) {
+    private TypeInfo analyzeClass(TreeSitterSource source, TSNode classNode) {
         TypeInfo typeInfo = new TypeInfo();
         typeInfo.kind = "class";
         
@@ -551,7 +545,7 @@ public class RubyAnalyzer extends TreeSitterAnalyzer {
         return typeInfo;
     }
     
-    private TypeInfo analyzeModule(String source, TSNode moduleNode) {
+    private TypeInfo analyzeModule(TreeSitterSource source, TSNode moduleNode) {
         TypeInfo typeInfo = new TypeInfo();
         typeInfo.kind = "module";
         
@@ -620,7 +614,7 @@ public class RubyAnalyzer extends TreeSitterAnalyzer {
 
     // No additional helpers
 
-    private List<FieldInfo> collectClassVariables(String source, TSNode ownerNode) {
+    private List<FieldInfo> collectClassVariables(TreeSitterSource source, TSNode ownerNode) {
         List<FieldInfo> result = new ArrayList<>();
         if (ownerNode == null || ownerNode.isNull()) return result;
         // Direct class_variable tokens
@@ -656,7 +650,7 @@ public class RubyAnalyzer extends TreeSitterAnalyzer {
         return result;
     }
 
-    private void applyVisibilitySymbolLists(String source, TSNode bodyStatement, TypeInfo typeInfo) {
+    private void applyVisibilitySymbolLists(TreeSitterSource source, TSNode bodyStatement, TypeInfo typeInfo) {
         if (bodyStatement == null || bodyStatement.isNull()) return;
         List<TSNode> calls = new ArrayList<>();
         // Use descendants to capture calls within nested singleton-class blocks
@@ -690,7 +684,7 @@ public class RubyAnalyzer extends TreeSitterAnalyzer {
         }
     }
 
-    private void extractAliasAnnotations(String source, TSNode bodyStatement, TypeInfo typeInfo) {
+    private void extractAliasAnnotations(TreeSitterSource source, TSNode bodyStatement, TypeInfo typeInfo) {
         if (bodyStatement == null || bodyStatement.isNull()) return;
         List<TSNode> calls = new ArrayList<>();
         // Use descendants to capture alias/alias_method within nested singleton-class blocks
@@ -765,7 +759,7 @@ public class RubyAnalyzer extends TreeSitterAnalyzer {
         }
     }
     
-    private void analyzeMethodsWithVisibility(String source, TSNode bodyStatement, TypeInfo typeInfo) {
+    private void analyzeMethodsWithVisibility(TreeSitterSource source, TSNode bodyStatement, TypeInfo typeInfo) {
         if (bodyStatement == null || bodyStatement.isNull()) {
             return;
         }
@@ -867,7 +861,7 @@ public class RubyAnalyzer extends TreeSitterAnalyzer {
         }
     }
     
-    private void extractProperties(String source, TSNode bodyStatement, TypeInfo typeInfo) {
+    private void extractProperties(TreeSitterSource source, TSNode bodyStatement, TypeInfo typeInfo) {
         if (bodyStatement == null || bodyStatement.isNull()) {
             return;
         }
@@ -922,7 +916,7 @@ public class RubyAnalyzer extends TreeSitterAnalyzer {
         }
     }
     
-    private void extractMixins(String source, TSNode bodyStatement, TypeInfo typeInfo) {
+    private void extractMixins(TreeSitterSource source, TSNode bodyStatement, TypeInfo typeInfo) {
         if (bodyStatement == null || bodyStatement.isNull()) {
             return;
         }
@@ -971,7 +965,7 @@ public class RubyAnalyzer extends TreeSitterAnalyzer {
         }
     }
     
-    private List<FieldInfo> collectConstants(String source, TSNode classNode) {
+    private List<FieldInfo> collectConstants(TreeSitterSource source, TSNode classNode) {
         List<FieldInfo> constants = new ArrayList<>();
         if (classNode == null) return constants;
         
@@ -1007,7 +1001,7 @@ public class RubyAnalyzer extends TreeSitterAnalyzer {
         return constants;
     }
     
-    private List<FieldInfo> collectInstanceVariables(String source, TSNode classNode) {
+    private List<FieldInfo> collectInstanceVariables(TreeSitterSource source, TSNode classNode) {
         List<FieldInfo> fields = new ArrayList<>();
         if (classNode == null) return fields;
 
@@ -1054,7 +1048,7 @@ public class RubyAnalyzer extends TreeSitterAnalyzer {
         return fields;
     }
     
-    private MethodInfo analyzeMethod(String source, TSNode methodNode, String className) {
+    private MethodInfo analyzeMethod(TreeSitterSource source, TSNode methodNode, String className) {
         MethodInfo methodInfo = new MethodInfo();
         
         if (methodNode == null || methodNode.isNull()) {
@@ -1095,7 +1089,7 @@ public class RubyAnalyzer extends TreeSitterAnalyzer {
         return methodInfo;
     }
     
-    private void extractParameters(String source, TSNode paramsNode, MethodInfo methodInfo) {
+    private void extractParameters(TreeSitterSource source, TSNode paramsNode, MethodInfo methodInfo) {
         if (paramsNode == null || paramsNode.isNull()) {
             return;
         }
@@ -1131,7 +1125,7 @@ public class RubyAnalyzer extends TreeSitterAnalyzer {
         }
     }
     
-    private void analyzeMethodBody(String source, TSNode bodyNode, MethodInfo methodInfo, String className) {
+    private void analyzeMethodBody(TreeSitterSource source, TSNode bodyNode, MethodInfo methodInfo, String className) {
         if (bodyNode == null || bodyNode.isNull()) {
             return;
         }

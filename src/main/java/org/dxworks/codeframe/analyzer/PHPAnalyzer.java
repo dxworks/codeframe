@@ -21,7 +21,7 @@ public class PHPAnalyzer extends TreeSitterAnalyzer {
 
     
     @Override
-    protected FileAnalysis analyze(String filePath, String sourceCode, TSNode rootNode) {
+    protected FileAnalysis analyze(String filePath, TreeSitterSource sourceCode, TSNode rootNode) {
         FileAnalysis analysis = new FileAnalysis();
         analysis.filePath = filePath;
         analysis.language = "php";
@@ -114,7 +114,7 @@ public class PHPAnalyzer extends TreeSitterAnalyzer {
     /**
      * Extract file-level constants (define) and global variables.
      */
-    private void extractFileLevelFields(String source, TSNode rootNode, FileAnalysis analysis) {
+    private void extractFileLevelFields(TreeSitterSource source, TSNode rootNode, FileAnalysis analysis) {
         // Find const declarations at file level
         List<TSNode> constDecls = findAllDescendants(rootNode, "const_declaration");
         for (TSNode constDecl : constDecls) {
@@ -150,7 +150,7 @@ public class PHPAnalyzer extends TreeSitterAnalyzer {
      * Extract file-level method calls (outside any class or function).
      * Reuses extractCallsFromNode for consistency with method body analysis.
      */
-    private void extractFileLevelMethodCalls(String source, TSNode rootNode, FileAnalysis analysis) {
+    private void extractFileLevelMethodCalls(TreeSitterSource source, TSNode rootNode, FileAnalysis analysis) {
         int childCount = rootNode.getNamedChildCount();
         for (int i = 0; i < childCount; i++) {
             TSNode child = rootNode.getNamedChild(i);
@@ -168,7 +168,7 @@ public class PHPAnalyzer extends TreeSitterAnalyzer {
      * Extract all method calls from a node into a list.
      * Handles function_call_expression, member_call_expression, and scoped_call_expression.
      */
-    private void extractCallsFromNode(String source, TSNode node, List<MethodCall> calls) {
+    private void extractCallsFromNode(TreeSitterSource source, TSNode node, List<MethodCall> calls) {
         // Function calls: func()
         for (TSNode callExpr : findAllDescendants(node, "function_call_expression")) {
             TSNode funcNode = callExpr.getNamedChild(0);
@@ -201,7 +201,7 @@ public class PHPAnalyzer extends TreeSitterAnalyzer {
     }
     
     /** Extract [methodName, objectName] from member_call_expression */
-    private String[] extractMemberCallInfo(String source, TSNode callExpr) {
+    private String[] extractMemberCallInfo(TreeSitterSource source, TSNode callExpr) {
         String methodName = null;
         String objectName = null;
         
@@ -224,7 +224,7 @@ public class PHPAnalyzer extends TreeSitterAnalyzer {
     }
     
     /** Extract [methodName, objectType] from scoped_call_expression */
-    private String[] extractScopedCallInfo(String source, TSNode callExpr) {
+    private String[] extractScopedCallInfo(TreeSitterSource source, TSNode callExpr) {
         TSNode scopeNode = callExpr.getNamedChild(0);
         TSNode methodNode = callExpr.getNamedChild(1);
         
@@ -268,7 +268,7 @@ public class PHPAnalyzer extends TreeSitterAnalyzer {
     /**
      * Extract return type string from a type node, stripping leading colon if present.
      */
-    private String extractReturnType(String source, TSNode typeNode) {
+    private String extractReturnType(TreeSitterSource source, TSNode typeNode) {
         if (typeNode == null || typeNode.isNull()) return null;
         String typeText = getNodeText(source, typeNode);
         if (typeText != null) {
@@ -297,7 +297,7 @@ public class PHPAnalyzer extends TreeSitterAnalyzer {
     /**
      * Extract implemented interfaces from a class_interface_clause node.
      */
-    private void extractImplementedInterfaces(String source, TSNode declaration, TypeInfo typeInfo) {
+    private void extractImplementedInterfaces(TreeSitterSource source, TSNode declaration, TypeInfo typeInfo) {
         TSNode interfaceClause = findFirstChild(declaration, "class_interface_clause");
         if (isNullNode(interfaceClause)) return;
         
@@ -313,14 +313,14 @@ public class PHPAnalyzer extends TreeSitterAnalyzer {
     /**
      * Extract the name from a node that has a "name" child.
      */
-    private String extractName(String source, TSNode node) {
+    private String extractName(TreeSitterSource source, TSNode node) {
         return TreeSitterHelper.extractName(source, node, "name");
     }
     
     /**
      * Extract methods from a body node (class, trait, or enum body) into a TypeInfo.
      */
-    private void extractMethodsFromBody(String source, TSNode bodyNode, TypeInfo typeInfo) {
+    private void extractMethodsFromBody(TreeSitterSource source, TSNode bodyNode, TypeInfo typeInfo) {
         for (TSNode method : findAllChildren(bodyNode, "method_declaration")) {
             if (method == null || method.isNull()) continue;
             MethodInfo methodInfo = analyzeMethod(source, method, typeInfo.name);
@@ -333,7 +333,7 @@ public class PHPAnalyzer extends TreeSitterAnalyzer {
     /**
      * Extract enum cases as fields from an enum body.
      */
-    private void extractEnumCases(String source, TSNode enumBody, TypeInfo typeInfo) {
+    private void extractEnumCases(TreeSitterSource source, TSNode enumBody, TypeInfo typeInfo) {
         for (TSNode enumCase : findAllChildren(enumBody, "enum_case")) {
             if (enumCase == null || enumCase.isNull()) continue;
             
@@ -373,7 +373,7 @@ public class PHPAnalyzer extends TreeSitterAnalyzer {
     /**
      * Extract the class name from an object_creation_expression (new ClassName()).
      */
-    private String extractCreatedTypeName(String source, TSNode objectCreation) {
+    private String extractCreatedTypeName(TreeSitterSource source, TSNode objectCreation) {
         TSNode classType = findFirstChild(objectCreation, "class_type_designator");
         if (classType == null || classType.isNull()) return null;
         
@@ -384,7 +384,7 @@ public class PHPAnalyzer extends TreeSitterAnalyzer {
         return (typeName != null && !typeName.isNull()) ? getNodeText(source, typeName) : null;
     }
     
-    private String inferTypeFromValue(String source, TSNode valueNode) {
+    private String inferTypeFromValue(TreeSitterSource source, TSNode valueNode) {
         if (valueNode == null) return null;
         String type = valueNode.getType();
         switch (type) {
@@ -397,7 +397,7 @@ public class PHPAnalyzer extends TreeSitterAnalyzer {
         }
     }
     
-    private void extractImports(String source, TSNode rootNode, FileAnalysis analysis) {
+    private void extractImports(TreeSitterSource source, TSNode rootNode, FileAnalysis analysis) {
         try {
             // Extract namespace declaration
             List<TSNode> namespaceDecls = findAllDescendants(rootNode, "namespace_definition");
@@ -447,11 +447,11 @@ public class PHPAnalyzer extends TreeSitterAnalyzer {
         return identifyNestedNodes(allClasses, "declaration_list", "class_declaration");
     }
     
-    private void analyzeClassRecursively(String source, TSNode classDecl, FileAnalysis analysis) {
+    private void analyzeClassRecursively(TreeSitterSource source, TSNode classDecl, FileAnalysis analysis) {
         analyzeClassRecursivelyInto(source, classDecl, analysis.types);
     }
     
-    private void analyzeClassRecursivelyInto(String source, TSNode classDecl, List<TypeInfo> targetList) {
+    private void analyzeClassRecursivelyInto(TreeSitterSource source, TSNode classDecl, List<TypeInfo> targetList) {
         TypeInfo typeInfo = analyzeClass(source, classDecl);
         if (typeInfo.name == null || typeInfo.name.isEmpty()) {
             return;
@@ -476,7 +476,7 @@ public class PHPAnalyzer extends TreeSitterAnalyzer {
         }
     }
     
-    private TypeInfo analyzeClass(String source, TSNode classDecl) {
+    private TypeInfo analyzeClass(TreeSitterSource source, TSNode classDecl) {
         TypeInfo typeInfo = new TypeInfo();
         typeInfo.kind = "class";
         
@@ -492,7 +492,7 @@ public class PHPAnalyzer extends TreeSitterAnalyzer {
     /**
      * Extract the base/extends type from a declaration with a base_clause.
      */
-    private String extractExtendsType(String source, TSNode declaration) {
+    private String extractExtendsType(TreeSitterSource source, TSNode declaration) {
         TSNode baseClause = findFirstChild(declaration, "base_clause");
         if (isNullNode(baseClause)) return null;
         
@@ -500,7 +500,7 @@ public class PHPAnalyzer extends TreeSitterAnalyzer {
         return isNullNode(baseName) ? null : getNodeText(source, baseName);
     }
     
-    private TypeInfo analyzeInterface(String source, TSNode interfaceDecl) {
+    private TypeInfo analyzeInterface(TreeSitterSource source, TSNode interfaceDecl) {
         TypeInfo typeInfo = new TypeInfo();
         typeInfo.kind = "interface";
         
@@ -537,7 +537,7 @@ public class PHPAnalyzer extends TreeSitterAnalyzer {
     /**
      * Extract extended interfaces from a base_clause (for interface declarations).
      */
-    private void extractExtendedInterfaces(String source, TSNode declaration, TypeInfo typeInfo) {
+    private void extractExtendedInterfaces(TreeSitterSource source, TSNode declaration, TypeInfo typeInfo) {
         TSNode baseClause = findFirstChild(declaration, "base_clause");
         if (isNullNode(baseClause)) return;
         
@@ -550,7 +550,7 @@ public class PHPAnalyzer extends TreeSitterAnalyzer {
         }
     }
     
-    private TypeInfo analyzeTrait(String source, TSNode traitDecl) {
+    private TypeInfo analyzeTrait(TreeSitterSource source, TSNode traitDecl) {
         TypeInfo typeInfo = new TypeInfo();
         typeInfo.kind = "trait";
         extractAttributes(source, traitDecl, typeInfo.annotations);
@@ -568,7 +568,7 @@ public class PHPAnalyzer extends TreeSitterAnalyzer {
      * Extract common body contents: trait usage, fields, and methods.
      * Used by classes, traits, and enums.
      */
-    private void extractTypeBodyContents(String source, TSNode bodyNode, TypeInfo typeInfo) {
+    private void extractTypeBodyContents(TreeSitterSource source, TSNode bodyNode, TypeInfo typeInfo) {
         extractTraitUsage(source, bodyNode, typeInfo);
         typeInfo.fields.addAll(collectFieldsFromBody(source, bodyNode));
         extractMethodsFromBody(source, bodyNode, typeInfo);
@@ -578,7 +578,7 @@ public class PHPAnalyzer extends TreeSitterAnalyzer {
      * Analyze a PHP 8.1+ enum declaration.
      * Enums can be unit enums (no backing type) or backed enums (string or int).
      */
-    private TypeInfo analyzeEnum(String source, TSNode enumDecl) {
+    private TypeInfo analyzeEnum(TreeSitterSource source, TSNode enumDecl) {
         TypeInfo typeInfo = new TypeInfo();
         typeInfo.kind = "enum";
         extractAttributes(source, enumDecl, typeInfo.annotations);
@@ -599,7 +599,7 @@ public class PHPAnalyzer extends TreeSitterAnalyzer {
     /**
      * Extract backing type for PHP 8.1 enums (: string or : int).
      */
-    private String extractEnumBackingType(String source, TSNode enumDecl) {
+    private String extractEnumBackingType(TreeSitterSource source, TSNode enumDecl) {
         TSNode backingType = findFirstChild(enumDecl, "primitive_type");
         if (isNullNode(backingType)) {
             backingType = findFirstChild(enumDecl, "named_type");
@@ -611,7 +611,7 @@ public class PHPAnalyzer extends TreeSitterAnalyzer {
      * Extract trait usage (use statements) from a class or trait body.
      * In PHP: use TraitName; or use Trait1, Trait2 { ... }
      */
-    private void extractTraitUsage(String source, TSNode bodyNode, TypeInfo typeInfo) {
+    private void extractTraitUsage(TreeSitterSource source, TSNode bodyNode, TypeInfo typeInfo) {
         if (isNullNode(bodyNode)) return;
         
         for (TSNode useDecl : findAllChildren(bodyNode, "use_declaration")) {
@@ -624,7 +624,7 @@ public class PHPAnalyzer extends TreeSitterAnalyzer {
      * Extract trait names from a use_declaration node.
      * Handles both direct names and use_list structures.
      */
-    private void extractTraitNamesFromUseDecl(String source, TSNode useDecl, TypeInfo typeInfo) {
+    private void extractTraitNamesFromUseDecl(TreeSitterSource source, TSNode useDecl, TypeInfo typeInfo) {
         int childCount = useDecl.getNamedChildCount();
         for (int i = 0; i < childCount; i++) {
             TSNode child = useDecl.getNamedChild(i);
@@ -648,14 +648,14 @@ public class PHPAnalyzer extends TreeSitterAnalyzer {
         }
     }
     
-    private void addTraitName(String source, TSNode nameNode, TypeInfo typeInfo) {
+    private void addTraitName(TreeSitterSource source, TSNode nameNode, TypeInfo typeInfo) {
         String traitName = getNodeText(source, nameNode);
         if (traitName != null && !traitName.isEmpty()) {
             typeInfo.mixins.add(traitName);
         }
     }
     
-    private MethodInfo analyzeMethod(String source, TSNode methodDecl, String className) {
+    private MethodInfo analyzeMethod(TreeSitterSource source, TSNode methodDecl, String className) {
         MethodInfo methodInfo = new MethodInfo();
         
         // Extract modifiers and visibility (public, private, protected, static, final, abstract)
@@ -674,7 +674,7 @@ public class PHPAnalyzer extends TreeSitterAnalyzer {
      * Extract PHP 8 attributes (#[Attribute], #[Attribute(args)]) from a node.
      * Tree-sitter PHP structure: attribute_list -> attribute_group -> attribute/name
      */
-    private void extractAttributes(String source, TSNode node, List<String> annotations) {
+    private void extractAttributes(TreeSitterSource source, TSNode node, List<String> annotations) {
         List<TSNode> attrLists = collectAttributeLists(node);
         
         for (TSNode attrList : attrLists) {
@@ -712,7 +712,7 @@ public class PHPAnalyzer extends TreeSitterAnalyzer {
     /**
      * Extract attribute from an attribute_group node.
      */
-    private void extractAttributeFromGroup(String source, TSNode attrGroup, List<String> annotations) {
+    private void extractAttributeFromGroup(TreeSitterSource source, TSNode attrGroup, List<String> annotations) {
         // Try to find "attribute" children first
         List<TSNode> attrs = findAllChildren(attrGroup, "attribute");
         if (!attrs.isEmpty()) {
@@ -742,7 +742,7 @@ public class PHPAnalyzer extends TreeSitterAnalyzer {
         }
     }
     
-    private void addAttributeAnnotation(String source, TSNode attr, List<String> annotations) {
+    private void addAttributeAnnotation(TreeSitterSource source, TSNode attr, List<String> annotations) {
         if (isNullNode(attr)) return;
         String attrText = getNodeText(source, attr);
         if (attrText != null && !attrText.isEmpty()) {
@@ -750,7 +750,7 @@ public class PHPAnalyzer extends TreeSitterAnalyzer {
         }
     }
     
-    private MethodInfo analyzeFunction(String source, TSNode funcDef) {
+    private MethodInfo analyzeFunction(TreeSitterSource source, TSNode funcDef) {
         MethodInfo methodInfo = new MethodInfo();
         
         // Extract PHP 8 attributes (#[...]) for standalone functions too
@@ -766,7 +766,7 @@ public class PHPAnalyzer extends TreeSitterAnalyzer {
      * Common analysis for both methods and standalone functions.
      * Extracts name, return type, parameters, and analyzes body.
      */
-    private void analyzeMethodOrFunction(String source, TSNode node, MethodInfo methodInfo) {
+    private void analyzeMethodOrFunction(TreeSitterSource source, TSNode node, MethodInfo methodInfo) {
         methodInfo.name = extractName(source, node);
         methodInfo.returnType = extractReturnType(source, findTypeNode(node));
         
@@ -786,7 +786,7 @@ public class PHPAnalyzer extends TreeSitterAnalyzer {
         }
     }
     
-    private void analyzeParameters(String source, TSNode paramsNode, MethodInfo methodInfo) {
+    private void analyzeParameters(TreeSitterSource source, TSNode paramsNode, MethodInfo methodInfo) {
         // Iterate children by index to preserve source order across kinds
         int count = paramsNode.getNamedChildCount();
         for (int i = 0; i < count; i++) {
@@ -803,7 +803,7 @@ public class PHPAnalyzer extends TreeSitterAnalyzer {
         }
     }
 
-    private void addParameter(String source, TSNode paramNode, MethodInfo methodInfo, boolean variadic) {
+    private void addParameter(TreeSitterSource source, TSNode paramNode, MethodInfo methodInfo, boolean variadic) {
         String baseName = extractParameterBaseName(source, paramNode);
         if (!isValidIdentifier(baseName)) return;
 
@@ -812,18 +812,18 @@ public class PHPAnalyzer extends TreeSitterAnalyzer {
         methodInfo.parameters.add(new Parameter(name, paramType));
     }
 
-    private String extractParameterBaseName(String source, TSNode paramNode) {
+    private String extractParameterBaseName(TreeSitterSource source, TSNode paramNode) {
         TSNode varNameNode = findFirstChild(paramNode, "variable_name");
         if (isNullNode(varNameNode)) return null;
         return stripPhpVarPrefix(getNodeText(source, varNameNode));
     }
 
-    private String extractParameterType(String source, TSNode paramNode) {
+    private String extractParameterType(TreeSitterSource source, TSNode paramNode) {
         TSNode typeNode = findTypeNode(paramNode);
         return (!isNullNode(typeNode)) ? getNodeText(source, typeNode) : null;
     }
     
-    private void analyzeMethodBody(String source, TSNode bodyNode, MethodInfo methodInfo) {
+    private void analyzeMethodBody(TreeSitterSource source, TSNode bodyNode, MethodInfo methodInfo) {
         // Build a map of variable names to their types
         Map<String, String> localTypes = new HashMap<>();
         
@@ -872,7 +872,7 @@ public class PHPAnalyzer extends TreeSitterAnalyzer {
         }
     }
     
-    private List<FieldInfo> collectFieldsFromBody(String source, TSNode classBody) {
+    private List<FieldInfo> collectFieldsFromBody(TreeSitterSource source, TSNode classBody) {
         List<FieldInfo> fields = new ArrayList<>();
         if (classBody == null) return fields;
         
@@ -922,7 +922,7 @@ public class PHPAnalyzer extends TreeSitterAnalyzer {
         return fields;
     }
     
-    private void extractModifiersAndVisibility(String source, TSNode node, Object target) {
+    private void extractModifiersAndVisibility(TreeSitterSource source, TSNode node, Object target) {
         // PHP modifiers: public, private, protected, static, final, abstract
         int childCount = node.getNamedChildCount();
         for (int i = 0; i < childCount; i++) {

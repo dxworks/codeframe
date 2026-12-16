@@ -37,7 +37,7 @@ public class JavaScriptAnalyzer extends TreeSitterAnalyzer {
     private static final String NT_REGEX = "regex";
     
     @Override
-    protected FileAnalysis analyze(String filePath, String sourceCode, TSNode rootNode) {
+    protected FileAnalysis analyze(String filePath, TreeSitterSource sourceCode, TSNode rootNode) {
         FileAnalysis analysis = new FileAnalysis();
         analysis.filePath = filePath;
         analysis.language = "javascript";
@@ -170,7 +170,7 @@ public class JavaScriptAnalyzer extends TreeSitterAnalyzer {
      * Patterns: Person.prototype.greet = function() {}
      *           Person.create = function() {}
      */
-    private void extractPrototypeMethods(String source, TSNode rootNode, FileAnalysis analysis) {
+    private void extractPrototypeMethods(TreeSitterSource source, TSNode rootNode, FileAnalysis analysis) {
         // Find expression_statement nodes at top level that contain assignment_expression
         int childCount = rootNode.getNamedChildCount();
         for (int i = 0; i < childCount; i++) {
@@ -228,7 +228,7 @@ public class JavaScriptAnalyzer extends TreeSitterAnalyzer {
         }
     }
 
-    private Set<String> collectDefaultExportedIdentifiers(String source, TSNode rootNode) {
+    private Set<String> collectDefaultExportedIdentifiers(TreeSitterSource source, TSNode rootNode) {
         Set<String> names = new HashSet<>();
         int childCount = rootNode.getNamedChildCount();
         for (int i = 0; i < childCount; i++) {
@@ -261,7 +261,7 @@ public class JavaScriptAnalyzer extends TreeSitterAnalyzer {
         return "export_statement".equals(nodeType) || "export_default_declaration".equals(nodeType);
     }
 
-    private void addExportModifiers(String source, TSNode node, List<String> modifiers) {
+    private void addExportModifiers(TreeSitterSource source, TSNode node, List<String> modifiers) {
         if (node == null || node.isNull()) return;
         if (!isExportNodeType(node.getType())) return;
 
@@ -314,7 +314,7 @@ public class JavaScriptAnalyzer extends TreeSitterAnalyzer {
      * Extract file-level constants and variables (const, let, var declarations at module level).
      * Excludes function declarations (arrow functions, function expressions).
      */
-    private void extractFileLevelFields(String source, TSNode rootNode, FileAnalysis analysis) {
+    private void extractFileLevelFields(TreeSitterSource source, TSNode rootNode, FileAnalysis analysis) {
         // Find lexical_declaration (const, let) and variable_declaration (var) at top level
         int childCount = rootNode.getNamedChildCount();
         for (int i = 0; i < childCount; i++) {
@@ -373,7 +373,7 @@ public class JavaScriptAnalyzer extends TreeSitterAnalyzer {
      * Extract file-level method calls (all function calls at module level, outside any named function or class).
      * This includes calls inside callbacks passed to top-level calls (e.g., test(), expect() inside describe()).
      */
-    private void extractFileLevelMethodCalls(String source, TSNode rootNode, FileAnalysis analysis) {
+    private void extractFileLevelMethodCalls(TreeSitterSource source, TSNode rootNode, FileAnalysis analysis) {
         int childCount = rootNode.getNamedChildCount();
         for (int i = 0; i < childCount; i++) {
             TSNode child = rootNode.getNamedChild(i);
@@ -395,7 +395,7 @@ public class JavaScriptAnalyzer extends TreeSitterAnalyzer {
     /**
      * Extract class expressions (const Point = class { ... }) as types.
      */
-    private void extractClassExpressions(String source, TSNode rootNode, FileAnalysis analysis) {
+    private void extractClassExpressions(TreeSitterSource source, TSNode rootNode, FileAnalysis analysis) {
         Set<String> defaultExportedIdentifiers = collectDefaultExportedIdentifiers(source, rootNode);
 
         int childCount = rootNode.getNamedChildCount();
@@ -444,7 +444,7 @@ public class JavaScriptAnalyzer extends TreeSitterAnalyzer {
     /**
      * Analyze a class expression node (the 'class' node itself, not class_declaration).
      */
-    private TypeInfo analyzeClassExpression(String source, TSNode classExpr, String variableName) {
+    private TypeInfo analyzeClassExpression(TreeSitterSource source, TSNode classExpr, String variableName) {
         TypeInfo typeInfo = new TypeInfo();
         typeInfo.kind = "class";
         
@@ -489,7 +489,7 @@ public class JavaScriptAnalyzer extends TreeSitterAnalyzer {
     /**
      * Extract a single call expression into a method call list.
      */
-    private void extractCallIntoList(String source, TSNode callNode, List<MethodCall> calls) {
+    private void extractCallIntoList(TreeSitterSource source, TSNode callNode, List<MethodCall> calls) {
         TSNode functionNode = callNode.getNamedChild(0);
         if (functionNode == null || functionNode.isNull()) return;
         
@@ -537,11 +537,11 @@ public class JavaScriptAnalyzer extends TreeSitterAnalyzer {
     }
     
     
-    private void analyzeClassRecursively(String source, TSNode classDecl, FileAnalysis analysis) {
+    private void analyzeClassRecursively(TreeSitterSource source, TSNode classDecl, FileAnalysis analysis) {
         analyzeClassRecursivelyInto(source, classDecl, analysis.types);
     }
     
-    private void analyzeClassRecursivelyInto(String source, TSNode classDecl, List<TypeInfo> targetList) {
+    private void analyzeClassRecursivelyInto(TreeSitterSource source, TSNode classDecl, List<TypeInfo> targetList) {
         TypeInfo typeInfo = analyzeClass(source, classDecl);
         targetList.add(typeInfo);
         
@@ -571,7 +571,7 @@ public class JavaScriptAnalyzer extends TreeSitterAnalyzer {
     }
 
     // Record all identifier names found within a destructuring parameter pattern
-    private void addDestructuredParams(String source, TSNode patternNode, MethodInfo methodInfo) {
+    private void addDestructuredParams(TreeSitterSource source, TSNode patternNode, MethodInfo methodInfo) {
         // Build a set of existing names to avoid duplicates
         Set<String> existing = new HashSet<>();
         for (Parameter p : methodInfo.parameters) {
@@ -631,7 +631,7 @@ public class JavaScriptAnalyzer extends TreeSitterAnalyzer {
         }
     }
     
-    private TypeInfo analyzeClass(String source, TSNode classDecl) {
+    private TypeInfo analyzeClass(TreeSitterSource source, TSNode classDecl) {
         TypeInfo typeInfo = new TypeInfo();
         typeInfo.kind = "class";
         
@@ -682,7 +682,7 @@ public class JavaScriptAnalyzer extends TreeSitterAnalyzer {
         return typeInfo;
     }
     
-    private MethodInfo analyzeMethod(String source, TSNode methodDef, String className) {
+    private MethodInfo analyzeMethod(TreeSitterSource source, TSNode methodDef, String className) {
         MethodInfo methodInfo = new MethodInfo();
         
         // Get method name (property or private property identifier)
@@ -704,7 +704,7 @@ public class JavaScriptAnalyzer extends TreeSitterAnalyzer {
             int nameStart = nameNode.getStartByte();
             String beforeName = "";
             if (nameStart > methodStart) {
-                beforeName = source.substring(methodStart, nameStart);
+                beforeName = source.text().substring(methodStart, nameStart);
             }
             // Generator methods have * before the name (e.g., *myGenerator())
             if (beforeName.contains("*")) {
@@ -746,7 +746,7 @@ public class JavaScriptAnalyzer extends TreeSitterAnalyzer {
         return methodInfo;
     }
     
-    private MethodInfo analyzeFunction(String source, TSNode funcDecl) {
+    private MethodInfo analyzeFunction(TreeSitterSource source, TSNode funcDecl) {
         MethodInfo methodInfo = new MethodInfo();
         
         // Get function name, then detect async by inspecting prefix before the name
@@ -790,7 +790,7 @@ public class JavaScriptAnalyzer extends TreeSitterAnalyzer {
         return methodInfo;
     }
     
-    private void analyzeParameters(String source, TSNode paramsNode, MethodInfo methodInfo) {
+    private void analyzeParameters(TreeSitterSource source, TSNode paramsNode, MethodInfo methodInfo) {
         int count = paramsNode.getNamedChildCount();
         // Handle direct pattern child case: formal_parameters -> object_pattern/array_pattern/object
         if (count == 1) {
@@ -855,7 +855,7 @@ public class JavaScriptAnalyzer extends TreeSitterAnalyzer {
         }
     }
     
-    private void analyzeMethodBody(String source, TSNode bodyNode, MethodInfo methodInfo, String className) {
+    private void analyzeMethodBody(TreeSitterSource source, TSNode bodyNode, MethodInfo methodInfo, String className) {
         // Build a map of variable names to their inferred types
         Map<String, String> localTypes = new HashMap<>();
 
@@ -953,7 +953,7 @@ public class JavaScriptAnalyzer extends TreeSitterAnalyzer {
     // Literal types for renderObjectName
     private static final String[] JS_LITERAL_TYPES = {NT_ARRAY, NT_OBJECT, NT_STRING, NT_NUMBER};
 
-    private String renderJavaScriptObjectName(String source, TSNode objectExpr) {
+    private String renderJavaScriptObjectName(TreeSitterSource source, TSNode objectExpr) {
         if (objectExpr == null || objectExpr.isNull()) return null;
         if ("call_expression".equals(objectExpr.getType()) || "new_expression".equals(objectExpr.getType())) {
             return null;
@@ -964,7 +964,7 @@ public class JavaScriptAnalyzer extends TreeSitterAnalyzer {
     }
 
     
-    private List<FieldInfo> collectFieldsFromBody(String source, TSNode classBody) {
+    private List<FieldInfo> collectFieldsFromBody(TreeSitterSource source, TSNode classBody) {
         List<FieldInfo> fields = new ArrayList<>();
         if (classBody == null) return fields;
 
@@ -1014,7 +1014,7 @@ public class JavaScriptAnalyzer extends TreeSitterAnalyzer {
         return fields;
     }
     
-    private String inferTypeFromExpression(String source, TSNode expr) {
+    private String inferTypeFromExpression(TreeSitterSource source, TSNode expr) {
         if (expr == null || expr.isNull()) return null;
         
         String exprType = expr.getType();

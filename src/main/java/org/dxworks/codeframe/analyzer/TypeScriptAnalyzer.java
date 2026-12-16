@@ -23,7 +23,7 @@ public class TypeScriptAnalyzer extends TreeSitterAnalyzer {
     private static final String NT_REGEX = "regex";
     
     @Override
-    protected FileAnalysis analyze(String filePath, String sourceCode, TSNode rootNode) {
+    protected FileAnalysis analyze(String filePath, TreeSitterSource sourceCode, TSNode rootNode) {
         FileAnalysis analysis = new FileAnalysis();
         analysis.filePath = filePath;
         analysis.language = "typescript";
@@ -138,7 +138,7 @@ public class TypeScriptAnalyzer extends TreeSitterAnalyzer {
      * Patterns: Person.prototype.greet = function() {}
      *           Person.create = function() {}
      */
-    private void extractPrototypeMethods(String source, TSNode rootNode, FileAnalysis analysis) {
+    private void extractPrototypeMethods(TreeSitterSource source, TSNode rootNode, FileAnalysis analysis) {
         // Find expression_statement nodes at top level that contain assignment_expression
         int childCount = rootNode.getNamedChildCount();
         for (int i = 0; i < childCount; i++) {
@@ -200,7 +200,7 @@ public class TypeScriptAnalyzer extends TreeSitterAnalyzer {
      * Extract file-level constants and variables (const, let, var declarations at module level).
      * Excludes function declarations (arrow functions, function expressions).
      */
-    private void extractFileLevelFields(String source, TSNode rootNode, FileAnalysis analysis) {
+    private void extractFileLevelFields(TreeSitterSource source, TSNode rootNode, FileAnalysis analysis) {
         int childCount = rootNode.getNamedChildCount();
         for (int i = 0; i < childCount; i++) {
             TSNode child = rootNode.getNamedChild(i);
@@ -300,7 +300,7 @@ public class TypeScriptAnalyzer extends TreeSitterAnalyzer {
      * Extract file-level method calls (all function calls at module level, outside any named function or class).
      * This includes calls inside callbacks passed to top-level calls (e.g., test(), expect() inside describe()).
      */
-    private void extractFileLevelMethodCalls(String source, TSNode rootNode, FileAnalysis analysis) {
+    private void extractFileLevelMethodCalls(TreeSitterSource source, TSNode rootNode, FileAnalysis analysis) {
         List<TSNode> allCalls = findAllDescendants(rootNode, "call_expression");
         for (TSNode callExpr : allCalls) {
             if (!isInsideTypeOrFunctionDeclaration(callExpr, rootNode)) {
@@ -352,7 +352,7 @@ public class TypeScriptAnalyzer extends TreeSitterAnalyzer {
     /**
      * Extract a single call expression into a method call list.
      */
-    private void extractCallIntoList(String source, TSNode callNode, List<MethodCall> calls) {
+    private void extractCallIntoList(TreeSitterSource source, TSNode callNode, List<MethodCall> calls) {
         TSNode functionNode = callNode.getNamedChild(0);
         if (functionNode == null || functionNode.isNull()) return;
         
@@ -378,11 +378,11 @@ public class TypeScriptAnalyzer extends TreeSitterAnalyzer {
     }
     
     
-    private void analyzeClassRecursively(String source, TSNode classDecl, FileAnalysis analysis) {
+    private void analyzeClassRecursively(TreeSitterSource source, TSNode classDecl, FileAnalysis analysis) {
         analyzeClassRecursivelyInto(source, classDecl, analysis.types);
     }
     
-    private void analyzeClassRecursivelyInto(String source, TSNode classDecl, List<TypeInfo> targetList) {
+    private void analyzeClassRecursivelyInto(TreeSitterSource source, TSNode classDecl, List<TypeInfo> targetList) {
         TypeInfo typeInfo = analyzeClass(source, classDecl);
         targetList.add(typeInfo);
         
@@ -414,7 +414,7 @@ public class TypeScriptAnalyzer extends TreeSitterAnalyzer {
         }
     }
     
-    private TypeInfo analyzeClass(String source, TSNode classDecl) {
+    private TypeInfo analyzeClass(TreeSitterSource source, TSNode classDecl) {
         TypeInfo typeInfo = new TypeInfo();
         typeInfo.kind = "class";
         
@@ -452,7 +452,7 @@ public class TypeScriptAnalyzer extends TreeSitterAnalyzer {
         return typeInfo;
     }
     
-    private TypeInfo analyzeInterface(String source, TSNode interfaceDecl) {
+    private TypeInfo analyzeInterface(TreeSitterSource source, TSNode interfaceDecl) {
         TypeInfo typeInfo = new TypeInfo();
         typeInfo.kind = "interface";
         // Extract modifiers/visibility and decorators
@@ -568,7 +568,7 @@ public class TypeScriptAnalyzer extends TreeSitterAnalyzer {
      * Analyzes a TypeScript enum declaration.
      * Supports regular enums, string enums, and const enums.
      */
-    private TypeInfo analyzeEnum(String source, TSNode enumDecl) {
+    private TypeInfo analyzeEnum(TreeSitterSource source, TSNode enumDecl) {
         TypeInfo typeInfo = new TypeInfo();
         typeInfo.kind = "enum";
         
@@ -671,7 +671,7 @@ public class TypeScriptAnalyzer extends TreeSitterAnalyzer {
      *           type Coordinates = { x: number; y: number };
      *           type Result<T> = { success: true; data: T } | { success: false; error: string };
      */
-    private TypeInfo analyzeTypeAlias(String source, TSNode typeAliasDecl) {
+    private TypeInfo analyzeTypeAlias(TreeSitterSource source, TSNode typeAliasDecl) {
         TypeInfo typeInfo = new TypeInfo();
         typeInfo.kind = "type";
         
@@ -705,7 +705,7 @@ public class TypeScriptAnalyzer extends TreeSitterAnalyzer {
         return typeInfo;
     }
     
-    private MethodInfo analyzeMethod(String source, TSNode methodDef, String className) {
+    private MethodInfo analyzeMethod(TreeSitterSource source, TSNode methodDef, String className) {
         MethodInfo methodInfo = new MethodInfo();
         
         // Extract modifiers and visibility
@@ -741,7 +741,7 @@ public class TypeScriptAnalyzer extends TreeSitterAnalyzer {
         return methodInfo;
     }
     
-    private MethodInfo analyzeFunction(String source, TSNode funcDecl) {
+    private MethodInfo analyzeFunction(TreeSitterSource source, TSNode funcDecl) {
         MethodInfo methodInfo = new MethodInfo();
         
         // Extract modifiers (export, async, etc.)
@@ -774,7 +774,7 @@ public class TypeScriptAnalyzer extends TreeSitterAnalyzer {
         return methodInfo;
     }
     
-    private MethodInfo analyzeArrowFunction(String source, TSNode declarator, TSNode nameNode, TSNode arrowFunc) {
+    private MethodInfo analyzeArrowFunction(TreeSitterSource source, TSNode declarator, TSNode nameNode, TSNode arrowFunc) {
         MethodInfo methodInfo = new MethodInfo();
         
         // Get function name from the variable declarator
@@ -835,7 +835,7 @@ public class TypeScriptAnalyzer extends TreeSitterAnalyzer {
         return methodInfo;
     }
     
-    private void analyzeParameter(String source, TSNode paramNode, MethodInfo methodInfo) {
+    private void analyzeParameter(TreeSitterSource source, TSNode paramNode, MethodInfo methodInfo) {
         if (paramNode == null) return;
         
         String paramType = paramNode.getType();
@@ -862,7 +862,7 @@ public class TypeScriptAnalyzer extends TreeSitterAnalyzer {
         }
     }
     
-    private void analyzeParameters(String source, TSNode paramsNode, MethodInfo methodInfo) {
+    private void analyzeParameters(TreeSitterSource source, TSNode paramsNode, MethodInfo methodInfo) {
         // Iterate children by index to preserve source order
         int count = paramsNode.getNamedChildCount();
         for (int i = 0; i < count; i++) {
@@ -892,7 +892,7 @@ public class TypeScriptAnalyzer extends TreeSitterAnalyzer {
         }
     }
     
-    private void analyzeRegularParameter(String source, TSNode param, MethodInfo methodInfo) {
+    private void analyzeRegularParameter(TreeSitterSource source, TSNode param, MethodInfo methodInfo) {
         TSNode paramName = findFirstChild(param, "identifier");
         String name = paramName != null ? getNodeText(source, paramName) : null;
 
@@ -908,7 +908,7 @@ public class TypeScriptAnalyzer extends TreeSitterAnalyzer {
         }
     }
     
-    private void analyzeRestParameter(String source, TSNode param, MethodInfo methodInfo) {
+    private void analyzeRestParameter(TreeSitterSource source, TSNode param, MethodInfo methodInfo) {
         // ...rest: capture name and type; identifier may be nested
         TSNode nameNode = findFirstChild(param, "identifier");
         if (nameNode == null) {
@@ -922,7 +922,7 @@ public class TypeScriptAnalyzer extends TreeSitterAnalyzer {
         }
     }
     
-    private String extractRestParameterType(String source, TSNode param) {
+    private String extractRestParameterType(TreeSitterSource source, TSNode param) {
         TSNode typeAnnotation = findFirstChild(param, "type_annotation");
         if (typeAnnotation == null) {
             // Type annotation may not be a direct child; search descendants
@@ -955,7 +955,7 @@ public class TypeScriptAnalyzer extends TreeSitterAnalyzer {
         return null;
     }
     
-    private void analyzeMethodBody(String source, TSNode bodyNode, MethodInfo methodInfo, String className) {
+    private void analyzeMethodBody(TreeSitterSource source, TSNode bodyNode, MethodInfo methodInfo, String className) {
         // Build a map of variable names to their types
         Map<String, String> localTypes = new HashMap<>();
         
@@ -1038,7 +1038,7 @@ public class TypeScriptAnalyzer extends TreeSitterAnalyzer {
         methodInfo.methodCalls.sort(METHOD_CALL_COMPARATOR);
     }
 
-    private String renderTypeScriptObjectName(String source, TSNode objectExpr) {
+    private String renderTypeScriptObjectName(TreeSitterSource source, TSNode objectExpr) {
         if (objectExpr == null || objectExpr.isNull()) return null;
         if ("call_expression".equals(objectExpr.getType()) || "new_expression".equals(objectExpr.getType())) {
             return null;
@@ -1048,7 +1048,7 @@ public class TypeScriptAnalyzer extends TreeSitterAnalyzer {
         return rendered != null && rendered.contains("null.") ? null : rendered;
     }
     
-    private List<FieldInfo> collectFieldsFromBody(String source, TSNode classBody) {
+    private List<FieldInfo> collectFieldsFromBody(TreeSitterSource source, TSNode classBody) {
         List<FieldInfo> fields = new ArrayList<>();
         if (classBody == null) return fields;
         
@@ -1111,7 +1111,7 @@ public class TypeScriptAnalyzer extends TreeSitterAnalyzer {
      * or readonly are automatically converted to class fields.
      * Example: constructor(public x: number, private y: string, readonly z: boolean)
      */
-    private List<FieldInfo> collectConstructorParameterProperties(String source, TSNode classBody) {
+    private List<FieldInfo> collectConstructorParameterProperties(TreeSitterSource source, TSNode classBody) {
         List<FieldInfo> fields = new ArrayList<>();
         if (classBody == null) return fields;
         
@@ -1188,7 +1188,7 @@ public class TypeScriptAnalyzer extends TreeSitterAnalyzer {
         return fields;
     }
     
-    private void extractModifiersAndVisibility(String source, TSNode node, List<String> modifiers, Object target) {
+    private void extractModifiersAndVisibility(TreeSitterSource source, TSNode node, List<String> modifiers, Object target) {
         // TypeScript modifiers: public, private, protected, static, readonly, abstract, async, export
         // Check ALL children (not just named) since modifiers may be anonymous nodes
         int childCount = node.getChildCount();
@@ -1241,7 +1241,7 @@ public class TypeScriptAnalyzer extends TreeSitterAnalyzer {
         }
     }
     
-    private void extractDecorators(String source, TSNode node, List<String> annotations) {
+    private void extractDecorators(TreeSitterSource source, TSNode node, List<String> annotations) {
         // Look for decorators as siblings before the declaration
         TSNode parent = node.getParent();
         if (parent != null) {
@@ -1270,7 +1270,7 @@ public class TypeScriptAnalyzer extends TreeSitterAnalyzer {
         }
     }
     
-    private String inferTypeFromExpression(String source, TSNode expr) {
+    private String inferTypeFromExpression(TreeSitterSource source, TSNode expr) {
         if (expr == null || expr.isNull()) return null;
         
         String exprType = expr.getType();

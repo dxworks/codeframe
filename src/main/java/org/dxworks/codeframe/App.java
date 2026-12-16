@@ -1,7 +1,6 @@
 package org.dxworks.codeframe;
 
 import org.dxworks.codeframe.analyzer.cobol.CobolCopybookRepository;
-import org.dxworks.codeframe.model.Analysis;
 import org.dxworks.utils.ignorer.Ignorer;
 import org.dxworks.utils.ignorer.IgnorerBuilder;
 
@@ -10,6 +9,7 @@ import java.io.InputStream;
 import java.nio.file.*;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Function;
 import java.util.stream.Stream;
 
 public class App {
@@ -29,15 +29,25 @@ public class App {
             System.exit(1);
         }
 
-        Path jsonlOutput = Paths.get(args[1]);
+        scan(input, Paths.get(args[1]), CodeframeConfig.load());
+    }
 
+    static void scan(Path input, Path jsonlOutput, CodeframeConfig config)
+            throws IOException, InterruptedException {
+        scan(input, jsonlOutput, config, copybooks -> new FileAnalyzer(config, copybooks)::analyze);
+    }
+
+    static void scan(Path input, Path jsonlOutput, CodeframeConfig config,
+                     Function<CobolCopybookRepository, FileAnalysisCoordinator.Analyzer> analyzerFactory)
+            throws IOException, InterruptedException {
         System.out.println("Starting code analysis...");
         System.out.println("Input: " + input.toAbsolutePath());
 
-        CodeframeConfig config = CodeframeConfig.load();
         int maxFileLines = config.getMaxFileLines();
         System.out.println("Configuration: maxFileLines=" + maxFileLines
-                + ", hideSqlTableColumns=" + config.isHideSqlTableColumns());
+                + ", hideSqlTableColumns=" + config.isHideSqlTableColumns()
+                + ", analysisTimeoutSeconds=" + config.getAnalysisTimeoutSeconds()
+                + ", analysisWorkers=" + config.getAnalysisWorkers());
 
         // 1) Collect run-scoped files (includes analyzable sources + potential COBOL copybooks)
         List<Path> scopedFiles = collectSourceFiles(input, maxFileLines);
@@ -63,11 +73,8 @@ public class App {
                 copyFilesForRun.stream().map(Path::toFile).toList()
         );
 
-        // 4) Build per-run file analyzer (COBOL gets the copybook repository)
-        FileAnalyzer fileAnalyzer = new FileAnalyzer(config, cobolCopybooks);
-
-        System.out.println("Enabled analyzers: " + String.join(", ", fileAnalyzer.enabledAnalyzers().keySet().stream()
-                .map(lang -> lang.getName().toLowerCase())
+        System.out.println("Enabled analyzers: " + String.join(", ", config.enabledLanguages().stream()
+                .map(Language::getName)
                 .sorted()
                 .toList()));
 
@@ -76,48 +83,21 @@ public class App {
             System.out.println("Found " + copyFilesForRun.size() + " COBOL copybooks in scope");
         }
 
-        AtomicInteger successCount = new AtomicInteger(0);
-        AtomicInteger errorCount = new AtomicInteger(0);
-        AtomicInteger progressCounter = new AtomicInteger(0);
-
+        int successCount;
+        int errorCount;
         try (JsonlSink sink = new JsonlSink(jsonlOutput)) {
             sink.writeRun(input, files.size());
-
-            files.parallelStream().forEach(file -> {
-                Optional<Language> langOpt = Language.detectFor(file);
-                if (langOpt.isEmpty()) {
-                    return;
-                }
-
-                Language language = langOpt.get();
-                int current = progressCounter.incrementAndGet();
-
-                synchronized (System.out) {
-                    System.out.println("[" + current + "/" + files.size() + "] Analyzing " +
-                            language.getName() + ": " + file.getFileName());
-                }
-
-                try {
-                    Analysis analysis = fileAnalyzer.analyze(file, language);
-                    sink.writeAnalysis(analysis);
-                    successCount.incrementAndGet();
-                } catch (Exception e) {
-                    sink.writeError(file, language.getName(), e.getMessage());
-                    errorCount.incrementAndGet();
-                    synchronized (System.err) {
-                        System.err.println("  Error analyzing " + file.getFileName() + ": " + e.getMessage());
-                    }
-                }
-            });
-
-            sink.writeDone(successCount.get(), errorCount.get());
+            successCount = files.isEmpty() ? 0
+                    : FileAnalysisCoordinator.analyze(files, config, analyzerFactory.apply(cobolCopybooks), sink);
+            errorCount = files.size() - successCount;
+            sink.writeDone(successCount, errorCount);
         }
 
         System.out.println("\n" + "=".repeat(60));
         System.out.println("Analysis complete!");
-        System.out.println("Successfully analyzed: " + successCount.get() + " files");
-        if (errorCount.get() > 0) {
-            System.out.println("Errors: " + errorCount.get());
+        System.out.println("Successfully analyzed: " + successCount + " files");
+        if (errorCount > 0) {
+            System.out.println("Errors: " + errorCount);
         }
         System.out.println("Output written to: " + jsonlOutput.toAbsolutePath());
         System.out.println("=".repeat(60));

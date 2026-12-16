@@ -3,7 +3,9 @@ package org.dxworks.codeframe.analyzer;
 import org.dxworks.codeframe.model.MethodCall;
 import org.dxworks.codeframe.model.MethodInfo;
 import org.treesitter.TSNode;
+import org.treesitter.TSTreeCursor;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -41,26 +43,14 @@ public class TreeSitterHelper {
         return 0;
     };
     
-    public static String getNodeText(String source, TSNode node) {
+    public static String getNodeText(TreeSitterSource source, TSNode node) {
         if (node == null || node.isNull()) return null;
-        int startByte = node.getStartByte();
-        int endByte = node.getEndByte();
-        
-        // Convert byte offsets to character offsets
-        // Tree-sitter uses UTF-8 byte offsets, but Java String uses UTF-16 character indices
-        byte[] sourceBytes = source.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        
-        // Ensure we don't go out of bounds
-        if (startByte < 0) startByte = 0;
-        if (endByte > sourceBytes.length) endByte = sourceBytes.length;
+        byte[] sourceBytes = source.utf8();
+        int startByte = Math.max(0, node.getStartByte());
+        int endByte = Math.min(sourceBytes.length, node.getEndByte());
         if (startByte >= endByte) return "";
-        
-        // Extract the byte range and convert back to String
-        byte[] textBytes = new byte[endByte - startByte];
-        System.arraycopy(sourceBytes, startByte, textBytes, 0, endByte - startByte);
-        String text = new String(textBytes, java.nio.charset.StandardCharsets.UTF_8);
-        
-        // Normalize line endings to LF for cross-platform consistency
+
+        String text = new String(sourceBytes, startByte, endByte - startByte, StandardCharsets.UTF_8);
         return text.replace("\r\n", "\n").replace("\r", "\n");
     }
     
@@ -131,26 +121,44 @@ public class TreeSitterHelper {
     public static List<TSNode> findAllDescendants(TSNode root, String nodeType) {
         List<TSNode> result = new ArrayList<>();
         if (root == null || root.isNull()) return result;
-        
-        Deque<TSNode> stack = new ArrayDeque<>();
-        stack.push(root);
-        
-        while (!stack.isEmpty()) {
-            TSNode node = stack.pop();
-            if (node == null || node.isNull()) continue;
-            
-            if (nodeType.equals(node.getType())) {
-                result.add(node);
+        if (nodeType.equals(root.getType())) {
+            result.add(root);
+        }
+        if (root.getNamedChildCount() == 0) {
+            return result;
+        }
+        TSTreeCursor cursor = new TSTreeCursor(root);
+        cursor.gotoFirstChild();
+        while (true) {
+            TSNode node = cursor.currentNode();
+            if (node.isNamed()) {
+                if (nodeType.equals(node.getType())) {
+                    result.add(node);
+                }
+                if (cursor.gotoFirstChild()) {
+                    continue;
+                }
             }
-            int count = node.getNamedChildCount();
-            for (int i = count - 1; i >= 0; i--) {
-                TSNode child = node.getNamedChild(i);
-                if (child != null && !child.isNull()) {
-                    stack.push(child);
+            while (!cursor.gotoNextSibling()) {
+                if (!cursor.gotoParent()) {
+                    return result;
                 }
             }
         }
-        return result;
+    }
+
+    static List<TSNode> namedChildren(TSNode parent) {
+        List<TSNode> children = new ArrayList<>();
+        TSTreeCursor cursor = new TSTreeCursor(parent);
+        if (cursor.gotoFirstChild()) {
+            do {
+                TSNode child = cursor.currentNode();
+                if (child.isNamed()) {
+                    children.add(child);
+                }
+            } while (cursor.gotoNextSibling());
+        }
+        return children;
     }
 
     // --- Generic helpers to reduce duplication across analyzers ---
@@ -241,7 +249,7 @@ public class TreeSitterHelper {
      * Infers type from common expression patterns shared across JS/TS analyzers.
      * Returns null if no common pattern matches, allowing language-specific handling.
      */
-    public static String inferCommonExpressionType(String source, TSNode expr) {
+    public static String inferCommonExpressionType(TreeSitterSource source, TSNode expr) {
         if (expr == null || expr.isNull()) return null;
         
         String exprType = expr.getType();
@@ -365,7 +373,7 @@ public class TreeSitterHelper {
      * @param childType the type of the name child node (e.g., "name", "identifier")
      * @return the extracted name text, or null if not found
      */
-    public static String extractName(String source, TSNode node, String childType) {
+    public static String extractName(TreeSitterSource source, TSNode node, String childType) {
         TSNode nameNode = findFirstChild(node, childType);
         return (nameNode != null && !nameNode.isNull()) ? getNodeText(source, nameNode) : null;
     }
@@ -398,7 +406,7 @@ public class TreeSitterHelper {
      * @param literalTypes node types to treat as literals (e.g., "array", "object", "string", "number")
      * @return simplified object name string
      */
-    public static String renderObjectName(String source, TSNode objectExpr, String... literalTypes) {
+    public static String renderObjectName(TreeSitterSource source, TSNode objectExpr, String... literalTypes) {
         if (objectExpr == null || objectExpr.isNull()) return null;
         
         String objType = objectExpr.getType();

@@ -20,7 +20,7 @@ public class CSharpAnalyzer extends TreeSitterAnalyzer {
 
     
     @Override
-    protected FileAnalysis analyze(String filePath, String sourceCode, TSNode rootNode) {
+    protected FileAnalysis analyze(String filePath, TreeSitterSource sourceCode, TSNode rootNode) {
         FileAnalysis analysis = new FileAnalysis();
         analysis.filePath = filePath;
         analysis.language = "csharp";
@@ -33,7 +33,7 @@ public class CSharpAnalyzer extends TreeSitterAnalyzer {
         return analysis;
     }
     
-    private String extractNamespace(TSNode rootNode, String sourceCode) {
+    private String extractNamespace(TSNode rootNode, TreeSitterSource sourceCode) {
         // Try file-scoped namespace first (C# 10+): namespace X;
         TSNode fileScopedNs = findFirstDescendant(rootNode, "file_scoped_namespace_declaration");
         if (fileScopedNs != null) {
@@ -49,12 +49,12 @@ public class CSharpAnalyzer extends TreeSitterAnalyzer {
         return null;
     }
     
-    private String extractNamespaceNameFrom(TSNode namespaceNode, String sourceCode) {
+    private String extractNamespaceNameFrom(TSNode namespaceNode, TreeSitterSource sourceCode) {
         TSNode nameNode = namespaceNode.getNamedChild(0);
         return nameNode != null ? getNodeText(sourceCode, nameNode) : null;
     }
     
-    private List<String> extractImports(TSNode rootNode, String sourceCode) {
+    private List<String> extractImports(TSNode rootNode, TreeSitterSource sourceCode) {
         List<String> imports = new ArrayList<>();
         List<TSNode> usingDirectives = findAllDescendants(rootNode, "using_directive");
         for (TSNode usingDir : usingDirectives) {
@@ -63,7 +63,7 @@ public class CSharpAnalyzer extends TreeSitterAnalyzer {
         return imports;
     }
     
-    private void analyzeTypes(TSNode rootNode, String sourceCode, FileAnalysis analysis) {
+    private void analyzeTypes(TSNode rootNode, TreeSitterSource sourceCode, FileAnalysis analysis) {
         List<TSNode> allClasses = findAllDescendants(rootNode, "class_declaration");
         Set<Integer> nestedClassIds = identifyNestedClasses(allClasses);
         
@@ -97,11 +97,11 @@ public class CSharpAnalyzer extends TreeSitterAnalyzer {
         return identifyNestedNodes(allClasses, "declaration_list", "class_declaration");
     }
     
-    private void analyzeClassRecursively(String source, TSNode classDecl, FileAnalysis analysis) {
+    private void analyzeClassRecursively(TreeSitterSource source, TSNode classDecl, FileAnalysis analysis) {
         analyzeClassRecursivelyInto(source, classDecl, analysis.types);
     }
     
-    private void analyzeClassRecursivelyInto(String source, TSNode classDecl, List<TypeInfo> targetList) {
+    private void analyzeClassRecursivelyInto(TreeSitterSource source, TSNode classDecl, List<TypeInfo> targetList) {
         TypeInfo typeInfo = analyzeClass(source, classDecl);
         targetList.add(typeInfo);
         
@@ -124,7 +124,7 @@ public class CSharpAnalyzer extends TreeSitterAnalyzer {
         }
     }
     
-    private List<MethodInfo> collectMethodsFromBody(String source, TSNode classBody, String className) {
+    private List<MethodInfo> collectMethodsFromBody(TreeSitterSource source, TSNode classBody, String className) {
         List<MethodInfo> methods = new ArrayList<>();
         List<TSNode> methodNodes = findAllChildren(classBody, "method_declaration");
         for (TSNode method : methodNodes) {
@@ -133,7 +133,7 @@ public class CSharpAnalyzer extends TreeSitterAnalyzer {
         return methods;
     }
 
-    private List<MethodInfo> collectConstructorsFromBody(String source, TSNode classBody, String className) {
+    private List<MethodInfo> collectConstructorsFromBody(TreeSitterSource source, TSNode classBody, String className) {
         List<MethodInfo> ctors = new ArrayList<>();
         List<TSNode> ctorNodes = findAllChildren(classBody, "constructor_declaration");
         for (TSNode ctor : ctorNodes) {
@@ -142,7 +142,7 @@ public class CSharpAnalyzer extends TreeSitterAnalyzer {
         return ctors;
     }
     
-    private TypeInfo analyzeClass(String source, TSNode classDecl) {
+    private TypeInfo analyzeClass(TreeSitterSource source, TSNode classDecl) {
         TypeInfo typeInfo = new TypeInfo();
         typeInfo.kind = "class";
         
@@ -158,7 +158,7 @@ public class CSharpAnalyzer extends TreeSitterAnalyzer {
         return typeInfo;
     }
 
-    private TypeInfo analyzeEnum(String source, TSNode enumDecl) {
+    private TypeInfo analyzeEnum(TreeSitterSource source, TSNode enumDecl) {
         TypeInfo typeInfo = new TypeInfo();
         typeInfo.kind = "enum";
 
@@ -190,7 +190,7 @@ public class CSharpAnalyzer extends TreeSitterAnalyzer {
 
         return typeInfo;
     }
-    private TypeInfo analyzeRecord(String source, TSNode recordDecl) {
+    private TypeInfo analyzeRecord(TreeSitterSource source, TSNode recordDecl) {
         TypeInfo typeInfo = new TypeInfo();
         typeInfo.kind = "record";
 
@@ -242,7 +242,7 @@ public class CSharpAnalyzer extends TreeSitterAnalyzer {
         return typeInfo;
     }
     
-    private TypeInfo analyzeInterface(String source, TSNode interfaceDecl) {
+    private TypeInfo analyzeInterface(TreeSitterSource source, TSNode interfaceDecl) {
         TypeInfo typeInfo = new TypeInfo();
         typeInfo.kind = "interface";
         
@@ -280,7 +280,7 @@ public class CSharpAnalyzer extends TreeSitterAnalyzer {
         return typeName.charAt(0) == 'I' && Character.isUpperCase(typeName.charAt(1));
     }
     
-    private MethodInfo analyzeMethod(String source, TSNode methodDecl, String className) {
+    private MethodInfo analyzeMethod(TreeSitterSource source, TSNode methodDecl, String className) {
         MethodInfo methodInfo = new MethodInfo();
         
         extractModifiersAndAttributes(source, methodDecl, methodInfo);
@@ -301,7 +301,7 @@ public class CSharpAnalyzer extends TreeSitterAnalyzer {
         return methodInfo;
     }
 
-    private MethodInfo analyzeConstructor(String source, TSNode ctorDecl, String className) {
+    private MethodInfo analyzeConstructor(TreeSitterSource source, TSNode ctorDecl, String className) {
         MethodInfo methodInfo = new MethodInfo();
         extractModifiersAndAttributes(source, ctorDecl, methodInfo);
         // Constructors are represented under methods as the class name, no return type
@@ -318,7 +318,7 @@ public class CSharpAnalyzer extends TreeSitterAnalyzer {
         return methodInfo;
     }
     
-    private String extractMethodName(String source, TSNode methodDecl) {
+    private String extractMethodName(TreeSitterSource source, TSNode methodDecl) {
         String baseName = null;
         // Prefer the child with field name 'name' (Tree-sitter assigns fields)
         TSNode nameField = getChildByFieldName(methodDecl, "name");
@@ -344,7 +344,7 @@ public class CSharpAnalyzer extends TreeSitterAnalyzer {
         return baseName;
     }
     
-    private String extractReturnType(String source, TSNode methodDecl) {
+    private String extractReturnType(TreeSitterSource source, TSNode methodDecl) {
         TSNode returnTypeNode = getChildByFieldName(methodDecl, "returns");
         if (returnTypeNode != null) {
             return extractTypeWithGenerics(source, returnTypeNode, methodDecl);
@@ -352,7 +352,7 @@ public class CSharpAnalyzer extends TreeSitterAnalyzer {
         return null;
     }
     
-    private Map<String, String> extractParameters(String source, TSNode methodDecl, MethodInfo methodInfo) {
+    private Map<String, String> extractParameters(TreeSitterSource source, TSNode methodDecl, MethodInfo methodInfo) {
         Map<String, String> paramTypes = new HashMap<>();
         TSNode paramsNode = findFirstChild(methodDecl, "parameter_list");
         if (paramsNode == null) {
@@ -416,7 +416,7 @@ public class CSharpAnalyzer extends TreeSitterAnalyzer {
         return paramTypes;
     }
     
-    private ParameterInfo extractParameter(String source, TSNode param) {
+    private ParameterInfo extractParameter(TreeSitterSource source, TSNode param) {
         String paramName = null;
         String paramType = null;
         // Prefer field-named children when available
@@ -463,7 +463,7 @@ public class CSharpAnalyzer extends TreeSitterAnalyzer {
         }
     }
     
-    private void analyzeMethodBody(String source, TSNode bodyNode, MethodInfo methodInfo, 
+    private void analyzeMethodBody(TreeSitterSource source, TSNode bodyNode, MethodInfo methodInfo,
                                    String className, Map<String, String> paramTypes) {
         // Build local types map
         Map<String, String> localTypes = new HashMap<>(paramTypes);
@@ -770,7 +770,7 @@ public class CSharpAnalyzer extends TreeSitterAnalyzer {
         methodInfo.methodCalls.sort(TreeSitterHelper.METHOD_CALL_COMPARATOR);
     }
     
-    private List<FieldInfo> collectFieldsFromBody(String source, TSNode classBody) {
+    private List<FieldInfo> collectFieldsFromBody(TreeSitterSource source, TSNode classBody) {
         List<FieldInfo> fields = new ArrayList<>();
         if (classBody == null) return fields;
         // Only direct field_declaration children of this class body
@@ -803,7 +803,7 @@ public class CSharpAnalyzer extends TreeSitterAnalyzer {
         return fields;
     }
 
-    private List<PropertyInfo> collectPropertiesFromBody(String source, TSNode classBody) {
+    private List<PropertyInfo> collectPropertiesFromBody(TreeSitterSource source, TSNode classBody) {
         List<PropertyInfo> properties = new ArrayList<>();
         if (classBody == null) return properties;
         // Only direct property_declaration children of this class body
@@ -846,7 +846,7 @@ public class CSharpAnalyzer extends TreeSitterAnalyzer {
         return properties;
     }
 
-    private void analyzePropertyBodies(String source, TSNode propDecl, PropertyInfo pi) {
+    private void analyzePropertyBodies(TreeSitterSource source, TSNode propDecl, PropertyInfo pi) {
         // Expression-bodied property directly on declaration -> synthesize a 'get' accessor
         TSNode arrow = findFirstChild(propDecl, "arrow_expression_clause");
         if (arrow != null) {
@@ -892,7 +892,7 @@ public class CSharpAnalyzer extends TreeSitterAnalyzer {
     }
     
     // Helper: Extract both modifiers/visibility and attributes in one call
-    private void extractModifiersAndAttributes(String source, TSNode node, Object target) {
+    private void extractModifiersAndAttributes(TreeSitterSource source, TSNode node, Object target) {
         List<String> modifiers = null;
         if (target instanceof TypeInfo) {
             modifiers = ((TypeInfo) target).modifiers;
@@ -928,7 +928,7 @@ public class CSharpAnalyzer extends TreeSitterAnalyzer {
         }
     }
     
-    private void extractModifiersAndVisibility(String source, TSNode node, List<String> modifiers, Object target) {
+    private void extractModifiersAndVisibility(TreeSitterSource source, TSNode node, List<String> modifiers, Object target) {
         // In C#, Tree-sitter uses a generic "modifier" node type for all modifiers
         int childCount = node.getNamedChildCount();
         for (int i = 0; i < childCount; i++) {
@@ -957,7 +957,7 @@ public class CSharpAnalyzer extends TreeSitterAnalyzer {
         }
     }
     
-    private void extractAttributes(String source, TSNode node, List<String> annotations) {
+    private void extractAttributes(TreeSitterSource source, TSNode node, List<String> annotations) {
         // Look for attribute_list nodes as children
         int childCount = node.getNamedChildCount();
         for (int i = 0; i < childCount; i++) {
@@ -976,7 +976,7 @@ public class CSharpAnalyzer extends TreeSitterAnalyzer {
     // - If the base node is a generic_name or contains its own type_argument_list, return its full text
     // - Else, if the immediate next named sibling is a type_argument_list, append it
     // - Do NOT scan the whole method signature to avoid pulling parameter generics into return type
-    private String extractTypeWithGenerics(String source, TSNode baseTypeNode, TSNode searchScope) {
+    private String extractTypeWithGenerics(TreeSitterSource source, TSNode baseTypeNode, TSNode searchScope) {
         if (baseTypeNode == null) return null;
         try {
             // Case 1: base node itself is a generic_name or has type arguments within
@@ -998,8 +998,8 @@ public class CSharpAnalyzer extends TreeSitterAnalyzer {
                     if (next != null && "type_argument_list".equals(next.getType())) {
                         int start = baseTypeNode.getStartByte();
                         int end = next.getEndByte();
-                        if (start >= 0 && end > start && end <= source.length()) {
-                            return source.substring(start, end);
+                        if (start >= 0 && end > start && end <= source.text().length()) {
+                            return source.text().substring(start, end);
                         }
                     }
                 }
@@ -1009,7 +1009,7 @@ public class CSharpAnalyzer extends TreeSitterAnalyzer {
     }
     
     // Helper: Extract name with optional type parameters
-    private String extractNameWithTypeParams(String source, TSNode node) {
+    private String extractNameWithTypeParams(TreeSitterSource source, TSNode node) {
         String baseName = extractName(source, node, "identifier");
         if (baseName == null) return null;
         TSNode typeParams = findFirstChild(node, "type_parameter_list");
@@ -1020,11 +1020,11 @@ public class CSharpAnalyzer extends TreeSitterAnalyzer {
     }
     
     // Helper: Extract base list (extends/implements) with interface heuristic
-    private void extractBaseList(String source, TSNode node, TypeInfo typeInfo) {
+    private void extractBaseList(TreeSitterSource source, TSNode node, TypeInfo typeInfo) {
         extractBaseList(source, node, typeInfo, false);
     }
     
-    private void extractBaseList(String source, TSNode node, TypeInfo typeInfo, boolean allAreInterfaces) {
+    private void extractBaseList(TreeSitterSource source, TSNode node, TypeInfo typeInfo, boolean allAreInterfaces) {
         TSNode baseListNode = findFirstChild(node, "base_list");
         if (baseListNode == null) return;
         
@@ -1054,7 +1054,7 @@ public class CSharpAnalyzer extends TreeSitterAnalyzer {
     }
     
     // Helper: Extract identifier text from various node types
-    private String extractIdentifierText(String source, TSNode node) {
+    private String extractIdentifierText(TreeSitterSource source, TSNode node) {
         if (node == null) return null;
         String nodeType = node.getType();
         
@@ -1072,7 +1072,7 @@ public class CSharpAnalyzer extends TreeSitterAnalyzer {
     }
     
     // Helper: Extract object name and type from expression node
-    private ObjectTypeInfo extractObjectAndType(String source, TSNode expressionNode, 
+    private ObjectTypeInfo extractObjectAndType(TreeSitterSource source, TSNode expressionNode,
                                                 Map<String, String> localTypes, String className) {
         String objectName = null;
         String objectType = null;

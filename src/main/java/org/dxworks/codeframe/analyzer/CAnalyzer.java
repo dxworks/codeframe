@@ -21,7 +21,7 @@ public class CAnalyzer extends TreeSitterAnalyzer {
     }
 
     @Override
-    protected FileAnalysis analyze(String filePath, String sourceCode, TSNode rootNode) {
+    protected FileAnalysis analyze(String filePath, TreeSitterSource sourceCode, TSNode rootNode) {
         FileAnalysis analysis = new FileAnalysis();
         analysis.filePath = filePath;
         analysis.language = "c";
@@ -39,7 +39,7 @@ public class CAnalyzer extends TreeSitterAnalyzer {
         return analysis;
     }
 
-    private void extractTopLevelTypes(String source, TSNode rootNode, FileAnalysis analysis) {
+    private void extractTopLevelTypes(TreeSitterSource source, TSNode rootNode, FileAnalysis analysis) {
         Set<Integer> seenTypeNodes = new HashSet<>();
         Set<Integer> seenTypedefNodes = new HashSet<>();
         for (int i = 0; i < rootNode.getNamedChildCount(); i++) {
@@ -80,7 +80,7 @@ public class CAnalyzer extends TreeSitterAnalyzer {
         return true;
     }
 
-    private void extractMethodsFromScope(String source, TSNode scopeNode, FileAnalysis analysis, Map<String, String> fileScopeTypes) {
+    private void extractMethodsFromScope(TreeSitterSource source, TSNode scopeNode, FileAnalysis analysis, Map<String, String> fileScopeTypes) {
         for (int i = 0; i < scopeNode.getNamedChildCount(); i++) {
             TSNode child = scopeNode.getNamedChild(i);
             if (child == null || child.isNull()) {
@@ -116,7 +116,7 @@ public class CAnalyzer extends TreeSitterAnalyzer {
         }
     }
 
-    private MethodInfo analyzeFunctionDefinition(String source, TSNode functionNode, Map<String, String> fileScopeTypes) {
+    private MethodInfo analyzeFunctionDefinition(TreeSitterSource source, TSNode functionNode, Map<String, String> fileScopeTypes) {
         MethodInfo method = new MethodInfo();
 
         TSNode declarator = getChildByFieldName(functionNode, "declarator");
@@ -137,7 +137,7 @@ public class CAnalyzer extends TreeSitterAnalyzer {
         return method;
     }
 
-    private MethodInfo analyzeFunctionDeclaration(String source, TSNode functionDeclarator, TSNode declarationNode) {
+    private MethodInfo analyzeFunctionDeclaration(TreeSitterSource source, TSNode functionDeclarator, TSNode declarationNode) {
         MethodInfo method = new MethodInfo();
         method.name = CCppHelper.extractDeclaratorName(source, functionDeclarator);
         method.returnType = CCppHelper.extractFunctionReturnTypeText(source, declarationNode, functionDeclarator, OPTIONS);
@@ -148,13 +148,13 @@ public class CAnalyzer extends TreeSitterAnalyzer {
         return method;
     }
 
-    private Map<String, String> extractTopLevelFields(String source, TSNode rootNode, FileAnalysis analysis) {
+    private Map<String, String> extractTopLevelFields(TreeSitterSource source, TSNode rootNode, FileAnalysis analysis) {
         Map<String, String> fileScopeTypes = new HashMap<>();
         extractFieldsFromScope(source, rootNode, analysis, fileScopeTypes);
         return fileScopeTypes;
     }
 
-    private void extractFieldsFromScope(String source, TSNode scopeNode, FileAnalysis analysis, Map<String, String> fileScopeTypes) {
+    private void extractFieldsFromScope(TreeSitterSource source, TSNode scopeNode, FileAnalysis analysis, Map<String, String> fileScopeTypes) {
         for (int i = 0; i < scopeNode.getNamedChildCount(); i++) {
             TSNode child = scopeNode.getNamedChild(i);
             if (child == null || child.isNull()) {
@@ -175,7 +175,7 @@ public class CAnalyzer extends TreeSitterAnalyzer {
         }
     }
 
-    private void extractTopLevelCalls(String source, TSNode rootNode, FileAnalysis analysis, Map<String, String> fileScopeTypes) {
+    private void extractTopLevelCalls(TreeSitterSource source, TSNode rootNode, FileAnalysis analysis, Map<String, String> fileScopeTypes) {
         List<TSNode> calls = findAllDescendants(rootNode, "call_expression");
         for (TSNode call : calls) {
             if (CCppHelper.isInsideNodeType(call, "function_definition")

@@ -31,8 +31,7 @@ public final class JsonlSink implements AutoCloseable {
             Files.createDirectories(output.getParent());
         }
         this.writer = Files.newBufferedWriter(output, StandardCharsets.UTF_8);
-        this.mapper = new ObjectMapper()
-                .setDefaultPropertyInclusion(JsonInclude.Include.NON_EMPTY);
+        this.mapper = new ObjectMapper().setDefaultPropertyInclusion(JsonInclude.Include.NON_EMPTY);
         this.startedAt = Instant.now();
     }
 
@@ -53,17 +52,13 @@ public final class JsonlSink implements AutoCloseable {
         writeLine(analysis);
     }
 
-    public void writeError(Path file, String language, String message) {
+    public void writeError(Path file, String language, String message) throws IOException {
         Map<String, Object> envelope = new LinkedHashMap<>();
         envelope.put("kind", "error");
         envelope.put("file", file.toString());
         envelope.put("language", language);
         envelope.put("error", message);
-        try {
-            writeLine(envelope);
-        } catch (IOException e) {
-            System.err.println("Failed to write error for " + file + ": " + e.getMessage());
-        }
+        writeLine(envelope);
     }
 
     public void writeDone(int filesAnalyzed, int filesWithErrors) throws IOException {
@@ -84,7 +79,7 @@ public final class JsonlSink implements AutoCloseable {
     }
 
     @Override
-    public void close() throws IOException {
+    public synchronized void close() throws IOException {
         writer.close();
     }
 }

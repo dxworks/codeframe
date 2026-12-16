@@ -22,6 +22,7 @@ import org.dxworks.codeframe.model.cobol.COBOLSection;
 
 import java.util.ArrayList;
 import java.util.ArrayDeque;
+import java.util.Collection;
 import java.util.Deque;
 import java.util.List;
 import java.util.Locale;
@@ -31,10 +32,10 @@ public class COBOLAnalyzer implements LanguageAnalyzer {
 
     private static final String PROCEDURE_DIVISION_PROLOGUE_PARAGRAPH = "__PROCEDURE_DIVISION_PROLOGUE__";
 
-    private final CobolCopybookRepository copybookRepository;
+    private final List<File> copybooks;
 
-    public COBOLAnalyzer(CobolCopybookRepository copybookRepository) {
-        this.copybookRepository = copybookRepository;
+    public COBOLAnalyzer(Collection<File> copybooks) {
+        this.copybooks = List.copyOf(copybooks);
     }
 
     @Override
@@ -58,13 +59,9 @@ public class COBOLAnalyzer implements LanguageAnalyzer {
     }
 
     private String preprocessSource(String sourceCode, CobolPreprocessorImpl preprocessor) {
-        // Convert repository files to the List<File> expected by the preprocessor API
-        List<File> copyFiles = copybookRepository != null 
-                ? List.copyOf(copybookRepository.copyFiles())
-                : List.of();
         return preprocessor.process(
                 sourceCode,
-                copyFiles,
+                copybooks,
                 org.dxworks.codeframe.analyzer.cobol.preprocessor.CobolPreprocessor.CobolSourceFormatEnum.FIXED
         );
     }

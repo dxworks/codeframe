@@ -6,6 +6,7 @@
 - **`LanguageRegistry`** - Central registry for language detection and analyzer creation
 - **`LanguageAnalyzer`** - Interface for language-specific analyzers
 - **`FileAnalysis`** - Model containing analysis results
+- **`FileAnalyzer`** - Dispatches file analysis in the [scan JVM](adr/0001-analyze-files-in-one-jvm.md)
 
 ## Language Analyzers
 

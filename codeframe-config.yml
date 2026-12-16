@@ -1,4 +1,6 @@
 maxFileLines: 20000
+analysisTimeoutSeconds: 60
+analysisWorkers: 4
 hideSqlTableColumns: false
 
 # Analyzer configuration

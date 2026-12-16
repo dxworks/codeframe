@@ -30,7 +30,7 @@ public class JavaAnalyzer extends TreeSitterAnalyzer {
     private static final String NT_ARRAY_TYPE = "array_type";
     
     @Override
-    protected FileAnalysis analyze(String filePath, String sourceCode, TSNode rootNode) {
+    protected FileAnalysis analyze(String filePath, TreeSitterSource sourceCode, TSNode rootNode) {
         FileAnalysis analysis = new FileAnalysis();
         analysis.filePath = filePath;
         analysis.language = "java";
@@ -115,11 +115,11 @@ public class JavaAnalyzer extends TreeSitterAnalyzer {
     }
     
     
-    private void analyzeClassRecursively(String source, TSNode classDecl, FileAnalysis analysis) {
+    private void analyzeClassRecursively(TreeSitterSource source, TSNode classDecl, FileAnalysis analysis) {
         analyzeClassRecursivelyInto(source, classDecl, analysis.types);
     }
     
-    private void analyzeClassRecursivelyInto(String source, TSNode classDecl, List<TypeInfo> targetList) {
+    private void analyzeClassRecursivelyInto(TreeSitterSource source, TSNode classDecl, List<TypeInfo> targetList) {
         TypeInfo typeInfo = analyzeClass(source, classDecl);
         targetList.add(typeInfo);
         
@@ -169,7 +169,7 @@ public class JavaAnalyzer extends TreeSitterAnalyzer {
         }
     }
 
-    private void collectOwnedFieldsFromBodyInto(String source, TSNode bodyNode, List<FieldInfo> targetList, Map<String, String> fieldTypes) {
+    private void collectOwnedFieldsFromBodyInto(TreeSitterSource source, TSNode bodyNode, List<FieldInfo> targetList, Map<String, String> fieldTypes) {
         if (bodyNode == null) return;
 
         List<TSNode> fieldDecls = findOwnedDescendants(bodyNode, "field_declaration");
@@ -188,7 +188,7 @@ public class JavaAnalyzer extends TreeSitterAnalyzer {
         }
     }
     
-    private TypeInfo analyzeClass(String source, TSNode classDecl) {
+    private TypeInfo analyzeClass(TreeSitterSource source, TSNode classDecl) {
         TypeInfo typeInfo = new TypeInfo();
         typeInfo.kind = "class";
         
@@ -216,7 +216,7 @@ public class JavaAnalyzer extends TreeSitterAnalyzer {
         return typeInfo;
     }
 
-    private void collectRecordComponentFields(String source, TSNode recordDecl, TypeInfo typeInfo, Map<String, String> fieldTypes) {
+    private void collectRecordComponentFields(TreeSitterSource source, TSNode recordDecl, TypeInfo typeInfo, Map<String, String> fieldTypes) {
         List<TSNode> components = findRecordComponentNodes(recordDecl);
         for (TSNode comp : components) {
             TSNode compType = findTypeNode(comp);
@@ -262,7 +262,7 @@ public class JavaAnalyzer extends TreeSitterAnalyzer {
         return findAllDescendants(recordDecl, "record_component");
     }
 
-    private String extractRecordComponentName(String source, TSNode componentNode) {
+    private String extractRecordComponentName(TreeSitterSource source, TSNode componentNode) {
         List<TSNode> identifiers = findAllDescendants(componentNode, "identifier");
         if (identifiers.isEmpty()) {
             return null;
@@ -270,7 +270,7 @@ public class JavaAnalyzer extends TreeSitterAnalyzer {
         return getNodeText(source, identifiers.get(identifiers.size() - 1));
     }
 
-    private TypeInfo analyzeRecord(String source, TSNode recordDecl) {
+    private TypeInfo analyzeRecord(TreeSitterSource source, TSNode recordDecl) {
         TypeInfo typeInfo = new TypeInfo();
         typeInfo.kind = "record";
 
@@ -321,7 +321,7 @@ public class JavaAnalyzer extends TreeSitterAnalyzer {
         return typeInfo;
     }
 
-    private TypeInfo analyzeEnum(String source, TSNode enumDecl) {
+    private TypeInfo analyzeEnum(TreeSitterSource source, TSNode enumDecl) {
         TypeInfo typeInfo = new TypeInfo();
         typeInfo.kind = "enum";
         
@@ -362,7 +362,7 @@ public class JavaAnalyzer extends TreeSitterAnalyzer {
         return typeInfo;
     }
     
-    private TypeInfo analyzeInterface(String source, TSNode interfaceDecl) {
+    private TypeInfo analyzeInterface(TreeSitterSource source, TSNode interfaceDecl) {
         TypeInfo typeInfo = new TypeInfo();
         typeInfo.kind = "interface";
         
@@ -390,7 +390,7 @@ public class JavaAnalyzer extends TreeSitterAnalyzer {
         return typeInfo;
     }
 
-    private MethodInfo analyzeMethod(String source, TSNode methodDecl, String className, Map<String, String> fieldTypes) {
+    private MethodInfo analyzeMethod(TreeSitterSource source, TSNode methodDecl, String className, Map<String, String> fieldTypes) {
         MethodInfo methodInfo = new MethodInfo();
 
         // Extract modifiers and visibility
@@ -415,7 +415,7 @@ public class JavaAnalyzer extends TreeSitterAnalyzer {
         return methodInfo;
     }
     
-    private MethodInfo analyzeConstructor(String source, TSNode constructorDecl, String className, Map<String, String> fieldTypes) {
+    private MethodInfo analyzeConstructor(TreeSitterSource source, TSNode constructorDecl, String className, Map<String, String> fieldTypes) {
         MethodInfo methodInfo = new MethodInfo();
 
         // Extract modifiers and visibility
@@ -441,12 +441,12 @@ public class JavaAnalyzer extends TreeSitterAnalyzer {
     }
 
     // --- helpers extracted for readability (no behavior change) ---
-    private String readMethodName(String source, TSNode methodDecl) {
+    private String readMethodName(TreeSitterSource source, TSNode methodDecl) {
         TSNode nameNode = findFirstChild(methodDecl, "identifier");
         return nameNode != null ? getNodeText(source, nameNode) : null;
     }
 
-    private String readReturnType(String source, TSNode methodDecl) {
+    private String readReturnType(TreeSitterSource source, TSNode methodDecl) {
         int childCount = methodDecl.getNamedChildCount();
         for (int i = 0; i < childCount; i++) {
             TSNode child = methodDecl.getNamedChild(i);
@@ -462,7 +462,7 @@ public class JavaAnalyzer extends TreeSitterAnalyzer {
         return null;
     }
 
-    private Map<String, String> readParameters(String source, TSNode methodDecl, MethodInfo methodInfo) {
+    private Map<String, String> readParameters(TreeSitterSource source, TSNode methodDecl, MethodInfo methodInfo) {
         Map<String, String> paramTypes = new HashMap<>();
         TSNode paramsNode = findFirstChild(methodDecl, "formal_parameters");
         if (paramsNode == null) return paramTypes;
@@ -486,7 +486,7 @@ public class JavaAnalyzer extends TreeSitterAnalyzer {
         return paramTypes;
     }
 
-    private void analyzeMethodBody(String source, TSNode bodyNode, MethodInfo methodInfo,
+    private void analyzeMethodBody(TreeSitterSource source, TSNode bodyNode, MethodInfo methodInfo,
                                    String className, Map<String, String> fieldTypes, Map<String, String> paramTypes) {
         // Local types map (built from declarations in the body)
         Map<String, String> localTypes = new HashMap<>();
@@ -498,7 +498,7 @@ public class JavaAnalyzer extends TreeSitterAnalyzer {
         methodInfo.methodCalls.sort(TreeSitterHelper.METHOD_CALL_COMPARATOR);
     }
 
-    private void collectLocalVariables(String source, TSNode bodyNode, MethodInfo methodInfo, Map<String, String> localTypes) {
+    private void collectLocalVariables(TreeSitterSource source, TSNode bodyNode, MethodInfo methodInfo, Map<String, String> localTypes) {
         List<TSNode> localVarDecls = findAllDescendants(bodyNode, "local_variable_declaration");
         for (TSNode varDecl : localVarDecls) {
             String declaredType = null;
@@ -521,7 +521,7 @@ public class JavaAnalyzer extends TreeSitterAnalyzer {
         }
     }
 
-    private void collectMethodInvocations(String source, TSNode bodyNode, MethodInfo methodInfo,
+    private void collectMethodInvocations(TreeSitterSource source, TSNode bodyNode, MethodInfo methodInfo,
                                           String className, Map<String, String> fieldTypes,
                                           Map<String, String> paramTypes, Map<String, String> localTypes) {
         List<TSNode> methodInvocations = findAllDescendants(bodyNode, "method_invocation");
@@ -597,13 +597,13 @@ public class JavaAnalyzer extends TreeSitterAnalyzer {
         return count;
     }
 
-    private List<FieldInfo> collectFieldsFromBody(String source, TSNode classBody, Map<String, String> fieldTypes) {
+    private List<FieldInfo> collectFieldsFromBody(TreeSitterSource source, TSNode classBody, Map<String, String> fieldTypes) {
         List<FieldInfo> fields = new ArrayList<>();
         collectFieldsFromBodyInto(source, classBody, fields, fieldTypes);
         return fields;
     }
     
-    private void collectFieldsFromBodyInto(String source, TSNode classBody, List<FieldInfo> targetList, Map<String, String> fieldTypes) {
+    private void collectFieldsFromBodyInto(TreeSitterSource source, TSNode classBody, List<FieldInfo> targetList, Map<String, String> fieldTypes) {
         if (classBody == null) return;
 
         List<TSNode> fieldDecls = findAllChildren(classBody, "field_declaration");
@@ -623,7 +623,7 @@ public class JavaAnalyzer extends TreeSitterAnalyzer {
     }
 
     // Builds FieldInfo for a single variable_declarator inside a field_declaration, updating fieldTypes map.
-    private FieldInfo buildFieldInfo(String source, TSNode fieldDecl, TSNode declarator,
+    private FieldInfo buildFieldInfo(TreeSitterSource source, TSNode fieldDecl, TSNode declarator,
                                      String declaredType, Map<String, String> fieldTypes) {
         TSNode varName = findFirstChild(declarator, "identifier");
         if (varName == null) return null;
@@ -645,22 +645,22 @@ public class JavaAnalyzer extends TreeSitterAnalyzer {
 
     // Generic-aware type extraction helper: returns the text of the base type extended to include any trailing
     // type_arguments found within the provided search scope. Falls back to the base node text if no generics found.
-    private String extractTypeWithGenerics(String source, TSNode baseTypeNode, TSNode searchScope) {
+    private String extractTypeWithGenerics(TreeSitterSource source, TSNode baseTypeNode, TSNode searchScope) {
         if (baseTypeNode == null) return null;
         try {
             TSNode typeArgs = findFirstDescendant(searchScope, "type_arguments");
             if (typeArgs != null) {
                 int start = baseTypeNode.getStartByte();
                 int end = typeArgs.getEndByte();
-                if (start >= 0 && end > start && end <= source.length()) {
-                    return source.substring(start, end);
+                if (start >= 0 && end > start && end <= source.text().length()) {
+                    return source.text().substring(start, end);
                 }
             }
         } catch (Exception ignored) { }
         return getNodeText(source, baseTypeNode);
     }
     
-    private void extractModifiersAndVisibility(String source, TSNode node, List<String> modifiers, Object target) {
+    private void extractModifiersAndVisibility(TreeSitterSource source, TSNode node, List<String> modifiers, Object target) {
         TSNode modifiersNode = findFirstChild(node, "modifiers");
         if (modifiersNode != null) {
             // Get the full text of the modifiers node
@@ -719,7 +719,7 @@ public class JavaAnalyzer extends TreeSitterAnalyzer {
         // Do not default visibility; leave null when not explicitly specified
     }
     
-    private void extractAnnotations(String source, TSNode node, List<String> annotations) {
+    private void extractAnnotations(TreeSitterSource source, TSNode node, List<String> annotations) {
         // Annotations are inside the modifiers node in Java Tree-sitter
         TSNode modifiersNode = findFirstChild(node, "modifiers");
         if (modifiersNode != null) {
@@ -740,7 +740,7 @@ public class JavaAnalyzer extends TreeSitterAnalyzer {
     }
     
     // Helper: Extract name with optional type parameters
-    private String extractNameWithTypeParams(String source, TSNode node) {
+    private String extractNameWithTypeParams(TreeSitterSource source, TSNode node) {
         String baseName = extractName(source, node, "identifier");
         if (baseName == null) return null;
         TSNode typeParams = findFirstChild(node, "type_parameters");
@@ -751,7 +751,7 @@ public class JavaAnalyzer extends TreeSitterAnalyzer {
     }
     
     // Helper: Extract interfaces/extends into target list
-    private void extractInterfaces(String source, TSNode node, String childNodeType, List<String> targetList) {
+    private void extractInterfaces(TreeSitterSource source, TSNode node, String childNodeType, List<String> targetList) {
         TSNode interfacesNode = findFirstChild(node, childNodeType);
         if (interfacesNode == null) {
             return;
@@ -772,7 +772,7 @@ public class JavaAnalyzer extends TreeSitterAnalyzer {
         }
     }
 
-    private String extractSuperInterfaceName(String source, TSNode candidate) {
+    private String extractSuperInterfaceName(TreeSitterSource source, TSNode candidate) {
         if (candidate == null) return null;
 
         String type = candidate.getType();
@@ -806,7 +806,7 @@ public class JavaAnalyzer extends TreeSitterAnalyzer {
     }
     
     // Helper: Collect methods and constructors from a body node, excluding members owned by nested types.
-    private void collectOwnedMethodsAndConstructors(String source, TSNode bodyNode, TypeInfo typeInfo, Map<String, String> fieldTypes) {
+    private void collectOwnedMethodsAndConstructors(TreeSitterSource source, TSNode bodyNode, TypeInfo typeInfo, Map<String, String> fieldTypes) {
         List<TSNode> methods = findOwnedDescendants(bodyNode, "method_declaration");
         for (TSNode method : methods) {
             MethodInfo methodInfo = analyzeMethod(source, method, typeInfo.name, fieldTypes);
