@@ -279,7 +279,7 @@ See **[docs/INDEX.md](docs/INDEX.md)** for the documentation source-of-truth map
 ## Requirements
 
 - Java 17+
-- Gradle 8.x
+- Included Gradle Wrapper (`./gradlew` or `gradlew.bat`)
 - No native toolchain required (Tree-sitter natives are bundled via Maven artifacts)
 
 ## License
